@@ -28,6 +28,17 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [1.7.2] - Dev branch
 
+### Changed
+
+- [homeAssistant]: Double the default response timeout from 5 to 10 seconds.
+- [homeAssistant]: `fetch()` takes an optional timeout and returns `Promise<T>` (default `unknown`) instead of `Promise<any>`.
+
+### Fixed
+
+- [homeAssistant]: Make up to 3 attempts for each initial data request, with a growing timeout, so a single slow request no longer leaves the bridge offline. Thanks ajplotkin (https://github.com/Luligu/matterbridge-hass/issues/274).
+- [homeAssistant]: `fetchData()` now throws when a request fails, so the plugin no longer logs success and subscribes after a partial fetch.
+- [platform]: Wait for all the initial data (devices, entities, states, areas and labels) before starting, so the bridge never starts with missing entities.
+
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 
 ## [1.7.1] - 2026-11-28

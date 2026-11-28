@@ -27,7 +27,7 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 
 import { AnsiLogger, CYAN, db, debugStringify, er, LogLevel, rs, TimestampFormat } from 'matterbridge/logger';
-import { getErrorMessage, hasParameter } from 'matterbridge/utils';
+import { getErrorMessage, hasParameter, wait } from 'matterbridge/utils';
 import { WebSocket, type ErrorEvent } from 'ws';
 
 export type DeviceId = string;
@@ -1185,11 +1185,22 @@ interface HomeAssistantEventEmitter {
   pong: [data: Buffer];
 }
 
+/**
+ * WebSocket API client for Home Assistant.
+ *
+ * Manages the WebSocket connection, authentication, keep-alive pings, automatic reconnection,
+ * initial data fetching, event subscriptions, and service calls.
+ */
 export class HomeAssistant extends EventEmitter {
+  /** Whether the WebSocket connection is currently authenticated and open */
   connected = false;
+  /** Active WebSocket connection to Home Assistant, or null when closed */
   ws: WebSocket | null = null;
+  /** WebSocket base URL for Home Assistant (ws:// or wss://) */
   wsUrl: string;
+  /** Long-lived access token used to authenticate with Home Assistant */
   wsAccessToken: string;
+  /** Logger instance for the Home Assistant client */
   log: AnsiLogger;
   /** Map of Home Assistant devices keyed by their device.id */
   hassDevices = new Map<string, HassDevice>();
@@ -1201,9 +1212,14 @@ export class HomeAssistant extends EventEmitter {
   hassAreas = new Map<string, HassArea>();
   /** Map of Home Assistant labels keyed by their label.label_id */
   hassLabels = new Map<string, HassLabel>();
+  /** Home Assistant services grouped by domain, or null until fetched */
   hassServices: HassServices | null = null;
+  /** Home Assistant core configuration, or null until fetched */
   hassConfig: HassConfig | null = null;
+  /** Latest Home Assistant core configuration shared statically across instances, or null until fetched */
   static hassConfig: HassConfig | null = null;
+  /** True when the last fetchData() completed all its requests */
+  dataFetched = false;
   private readonly debug = hasParameter('debug') || hasParameter('verbose');
   private readonly verbose = hasParameter('verbose');
   private pingInterval: NodeJS.Timeout | undefined = undefined;
@@ -1213,7 +1229,8 @@ export class HomeAssistant extends EventEmitter {
   private readonly pingTimeoutTime: number = 35000;
   private readonly reconnectTimeoutTime: number = 60000; // Reconnect timeout in milliseconds, 0 means no timeout.
   private readonly reconnectRetries: number = 10; // Number of retries for reconnection. It will retry until the connection is established or the maximum number of retries is reached.
-  private _responseTimeout: number = 5000; // Default WebSocket timeout for responses in milliseconds
+  #responseTimeout: number = 10000; // Default WebSocket timeout for responses in milliseconds
+  private readonly fetchRetries: number = 3; // Number of attempts for each request of fetchData(). The timeout grows with each attempt.
   private readonly certificatePath: string | undefined = undefined; // Full path to the CA certificate for secure connections
   private readonly rejectUnauthorized: boolean | undefined = undefined; // Whether the WebSocket has to reject unauthorized certificates
   private reconnectRetry = 1; // Reconnect retry count. It is incremented each time a reconnect is attempted till the maximum number of retries is reached.
@@ -1246,12 +1263,22 @@ export class HomeAssistant extends EventEmitter {
     return super.on(eventName, listener);
   }
 
+  /**
+   * Gets the default WebSocket response timeout in milliseconds.
+   *
+   * @returns {number} - The default response timeout in milliseconds.
+   */
   get responseTimeout(): number {
-    return this._responseTimeout;
+    return this.#responseTimeout;
   }
 
+  /**
+   * Sets the default WebSocket response timeout in milliseconds.
+   *
+   * @param {number} value - The response timeout in milliseconds.
+   */
   set responseTimeout(value: number) {
-    this._responseTimeout = value;
+    this.#responseTimeout = value;
   }
 
   /**
@@ -1393,6 +1420,7 @@ export class HomeAssistant extends EventEmitter {
     const closeMessage = `WebSocket connection closed. Code: ${code} Reason: ${reason.toString()}`;
     this.log.debug(closeMessage);
     this.connected = false;
+    this.dataFetched = false;
     this.stopPing();
     this.emit('socket_closed', code, reason);
     this.emit('disconnected', `Code: ${code} Reason: ${reason.toString()}`);
@@ -1651,16 +1679,17 @@ export class HomeAssistant extends EventEmitter {
         this.ws?.removeAllListeners();
         this.ws = null;
         this.connected = false;
+        this.dataFetched = false;
         this.emit('disconnected', 'WebSocket connection closed');
         this.log.info('Home Assistant connection closed');
       };
 
       timer = setTimeout(() => {
-        const message = `Close did not complete before the timeout of ${this._responseTimeout} ms`;
+        const message = `Close did not complete before the timeout of ${this.#responseTimeout} ms`;
         this.log.debug(message);
         cleanup();
         return reject(new Error(message));
-      }, this._responseTimeout).unref();
+      }, this.#responseTimeout).unref();
 
       const onClose = (): void => {
         this.log.debug('Close received closed event from Home Assistant');
@@ -1704,75 +1733,93 @@ export class HomeAssistant extends EventEmitter {
    * - states
    * - areas
    * - labels
+   *
+   * Each request is retried with a growing timeout (see fetchWithRetry). The dataFetched property is true only when all the requests completed.
+   *
+   * @returns {Promise<void>} - A Promise that resolves when all the data is fetched.
+   * @throws {Error} - Throws the error of the first request that failed all its attempts.
    */
   async fetchData(): Promise<void> {
-    try {
-      this.log.debug('Fetching initial data from Home Assistant...');
+    this.dataFetched = false;
+    this.log.debug('Fetching initial data from Home Assistant...');
 
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      this.hassConfig = (await this.fetch('get_config')) as HassConfig;
+    this.hassConfig = await this.fetchWithRetry<HassConfig>('get_config');
+    HomeAssistant.hassConfig = this.hassConfig;
+    this.log.debug('Received config.');
+    this.emit('config', this.hassConfig);
+
+    // Poll the core state every second until it is RUNNING, up to 100 times. Each poll can be retried by fetchWithRetry, so the wait can last more than 100 seconds
+    let retries = 1;
+    while (this.hassConfig.state !== 'RUNNING' && retries <= 100) {
+      this.log.debug(`State is ${CYAN}${this.hassConfig.state}${db}. Waiting (${retries}/100) for Home Assistant to be RUNNING...`);
+      retries += 1;
+      await wait(1000);
+      this.hassConfig = await this.fetchWithRetry<HassConfig>('get_config');
       HomeAssistant.hassConfig = this.hassConfig;
-      this.log.debug('Received config.');
       this.emit('config', this.hassConfig);
+    }
 
-      // Try to fetch the core state until it is RUNNING or timeout after 100 seconds
-      let retries = 1;
-      while (this.hassConfig.state !== 'RUNNING' && retries <= 100) {
-        this.log.debug(`State is ${CYAN}${this.hassConfig.state}${db}. Waiting (${retries}/100) for Home Assistant to be RUNNING...`);
-        retries += 1;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        this.hassConfig = (await this.fetch('get_config')) as HassConfig;
-        HomeAssistant.hassConfig = this.hassConfig;
-        this.emit('config', this.hassConfig);
+    this.hassServices = await this.fetchWithRetry<HassServices>('get_services');
+    this.log.debug('Received services.');
+    this.emit('services', this.hassServices);
+
+    const devices = await this.fetchWithRetry<HassDevice[]>('config/device_registry/list');
+    devices.forEach((device: HassDevice) => this.hassDevices.set(device.id, device));
+    this.log.debug(`Received ${devices.length} devices.`);
+    this.emit('devices', devices);
+
+    const entities = await this.fetchWithRetry<HassEntity[]>('config/entity_registry/list');
+    entities.forEach((entity: HassEntity) => this.hassEntities.set(entity.entity_id, entity));
+    this.log.debug(`Received ${entities.length} entities.`);
+    this.emit('entities', entities);
+
+    const states = await this.fetchWithRetry<HassState[]>('get_states');
+    states.forEach((state: HassState) => this.hassStates.set(state.entity_id, state));
+    this.log.debug(`Received ${states.length} states.`);
+    this.emit('states', states);
+
+    const areas = await this.fetchWithRetry<HassArea[]>('config/area_registry/list');
+    areas.forEach((area: HassArea) => this.hassAreas.set(area.area_id, area));
+    this.log.debug(`Received ${areas.length} areas.`);
+    this.emit('areas', areas);
+
+    const labels = await this.fetchWithRetry<HassLabel[]>('config/label_registry/list');
+    labels.forEach((label: HassLabel) => this.hassLabels.set(label.label_id, label));
+    this.log.debug(`Received ${labels.length} labels.`);
+    this.emit('labels', labels);
+
+    this.dataFetched = true;
+    this.log.debug('Initial data fetched successfully.');
+  }
+
+  /**
+   * Sends a request to Home Assistant and retries it when it fails while still connected.
+   * The timeout of each attempt is the response timeout multiplied by the attempt number, and the wait before the next attempt is one second multiplied by the attempt number.
+   *
+   * @template T - The type of the response.
+   * @param {string} type - The type of request to send.
+   * @returns {Promise<T>} - A Promise that resolves with the response from Home Assistant.
+   * @throws {Error} - Throws the error of the last attempt, or of the first one if the connection is lost.
+   */
+  private async fetchWithRetry<T>(type: string): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.fetch<T>(type, this.#responseTimeout * attempt);
+      } catch (error) {
+        if (attempt >= this.fetchRetries || !this.connected) throw error;
+        this.log.warn(`Fetch type ${type} attempt ${attempt} of ${this.fetchRetries} failed: ${getErrorMessage(error)}. Retrying in ${attempt} seconds...`);
+        await wait(1000 * attempt);
       }
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      this.hassServices = (await this.fetch('get_services')) as HassServices;
-      this.log.debug('Received services.');
-      this.emit('services', this.hassServices);
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const devices = (await this.fetch('config/device_registry/list')) as HassDevice[];
-      devices.forEach((device: HassDevice) => this.hassDevices.set(device.id, device));
-      this.log.debug(`Received ${devices.length} devices.`);
-      this.emit('devices', devices);
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const entities = (await this.fetch('config/entity_registry/list')) as HassEntity[];
-      entities.forEach((entity: HassEntity) => this.hassEntities.set(entity.entity_id, entity));
-      this.log.debug(`Received ${entities.length} entities.`);
-      this.emit('entities', entities);
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const states = (await this.fetch('get_states')) as HassState[];
-      states.forEach((state: HassState) => this.hassStates.set(state.entity_id, state));
-      this.log.debug(`Received ${states.length} states.`);
-      this.emit('states', states);
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const areas = (await this.fetch('config/area_registry/list')) as HassArea[];
-      areas.forEach((area: HassArea) => this.hassAreas.set(area.area_id, area));
-      this.log.debug(`Received ${areas.length} areas.`);
-      this.emit('areas', areas);
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const labels = (await this.fetch('config/label_registry/list')) as HassLabel[];
-      labels.forEach((label: HassLabel) => this.hassLabels.set(label.label_id, label));
-      this.log.debug(`Received ${labels.length} labels.`);
-      this.emit('labels', labels);
-
-      this.log.debug('Initial data fetched successfully.');
-    } catch (error) {
-      this.log.error(`Error fetching initial data: ${getErrorMessage(error)}`);
     }
   }
 
   /**
    * Sends a request to Home Assistant and waits for a response.
    *
+   * @template T - The type of the response. Defaults to unknown.
    * @param {string} type - The type of request to send.
-   * @returns {Promise<any>} - A Promise that resolves with the response from Home Assistant or rejects with an error.
+   * @param {number} [timeout] - The response timeout in milliseconds. Defaults to the responseTimeout property.
+   * @returns {Promise<T>} - A Promise that resolves with the response from Home Assistant or rejects with an error.
    * @example
    * fetch('get_states')
    *   .then(response => {
@@ -1782,8 +1829,8 @@ export class HomeAssistant extends EventEmitter {
    *     console.error('Error:', error);
    *   });
    */
-  // oxlint-disable-next-line typescript/no-explicit-any, typescript/promise-function-async
-  fetch(type: string): Promise<any> {
+  // oxlint-disable-next-line typescript/promise-function-async
+  fetch<T = unknown>(type: string, timeout: number = this.#responseTimeout): Promise<T> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
         return reject(new Error('Fetch error: not connected to Home Assistant'));
@@ -1798,7 +1845,7 @@ export class HomeAssistant extends EventEmitter {
         // oxlint-disable-next-line no-use-before-define
         this.ws?.removeEventListener('message', handleMessage);
         return reject(new Error(`Fetch type ${type} id ${requestId} did not complete before the timeout`));
-      }, this._responseTimeout).unref();
+      }, timeout).unref();
 
       const handleMessage = (event: WebSocket.MessageEvent): void => {
         try {
@@ -1809,7 +1856,8 @@ export class HomeAssistant extends EventEmitter {
             clearTimeout(timer);
             this.ws?.removeEventListener('message', handleMessage);
             if (response.success) {
-              return resolve(response.result);
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+              return resolve(response.result as T);
             } else {
               // console.error(`Fetch error:`, response);
               return reject(new Error(response.error?.message));
@@ -1824,7 +1872,7 @@ export class HomeAssistant extends EventEmitter {
 
       this.ws.addEventListener('message', handleMessage);
 
-      this.log.debug(`Fetching ${CYAN}${type}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this._responseTimeout}${db} ms ...`);
+      this.log.debug(`Fetching ${CYAN}${type}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${timeout}${db} ms ...`);
       this.ws.send(JSON.stringify({ id: requestId, type }));
     });
   }
@@ -1858,7 +1906,7 @@ export class HomeAssistant extends EventEmitter {
         // oxlint-disable-next-line no-use-before-define
         this.ws?.removeEventListener('message', handleMessage);
         return reject(new Error(`Subscribe event ${event} id ${requestId} did not complete before the timeout`));
-      }, this._responseTimeout).unref();
+      }, this.#responseTimeout).unref();
 
       const handleMessage = (event: WebSocket.MessageEvent): void => {
         try {
@@ -1884,7 +1932,7 @@ export class HomeAssistant extends EventEmitter {
 
       this.ws.addEventListener('message', handleMessage);
 
-      this.log.debug(`Subscribing to ${CYAN}${event ?? 'all events'}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this._responseTimeout}${db} ms ...`);
+      this.log.debug(`Subscribing to ${CYAN}${event ?? 'all events'}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this.#responseTimeout}${db} ms ...`);
       this.ws.send(
         JSON.stringify({
           id: requestId,
@@ -1924,7 +1972,7 @@ export class HomeAssistant extends EventEmitter {
         // oxlint-disable-next-line no-use-before-define
         this.ws?.removeEventListener('message', handleMessage);
         return reject(new Error(`Unsubscribe subscription ${subscriptionId} id ${requestId} did not complete before the timeout`));
-      }, this._responseTimeout).unref();
+      }, this.#responseTimeout).unref();
 
       const handleMessage = (event: WebSocket.MessageEvent): void => {
         try {
@@ -1950,7 +1998,7 @@ export class HomeAssistant extends EventEmitter {
 
       this.ws.addEventListener('message', handleMessage);
 
-      this.log.debug(`Unsubscribing from subscription ${CYAN}${subscriptionId}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this._responseTimeout}${db} ms ...`);
+      this.log.debug(`Unsubscribing from subscription ${CYAN}${subscriptionId}${db} with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this.#responseTimeout}${db} ms ...`);
       this.ws.send(
         JSON.stringify({
           id: requestId,
@@ -1991,7 +2039,7 @@ export class HomeAssistant extends EventEmitter {
         // oxlint-disable-next-line no-use-before-define
         this.ws?.removeEventListener('message', handleMessage);
         return reject(new Error(`CallService service ${domain}.${service} entity ${entityId} id ${requestId} did not complete before the timeout`));
-      }, this._responseTimeout).unref();
+      }, this.#responseTimeout).unref();
 
       const handleMessage = (event: WebSocket.MessageEvent): void => {
         try {
@@ -2016,7 +2064,7 @@ export class HomeAssistant extends EventEmitter {
       this.ws.addEventListener('message', handleMessage);
 
       this.log.debug(
-        `Calling service ${CYAN}${domain}.${service}${db} for entity ${CYAN}${entityId}${db} with ${debugStringify(serviceData)}${db} id ${CYAN}${requestId}${db} and timeout ${CYAN}${this._responseTimeout}${db} ms ...`,
+        `Calling service ${CYAN}${domain}.${service}${db} for entity ${CYAN}${entityId}${db} with ${debugStringify(serviceData)}${db} id ${CYAN}${requestId}${db} and timeout ${CYAN}${this.#responseTimeout}${db} ms ...`,
       );
       this.ws.send(
         JSON.stringify({
