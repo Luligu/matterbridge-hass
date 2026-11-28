@@ -100,10 +100,10 @@ import {
   type HassLabel,
   type HassServices,
   type HassState,
-  HomeAssistant,
   HVACAction,
   VacuumEntityFeature,
-} from '../src/homeAssistant.js';
+} from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 

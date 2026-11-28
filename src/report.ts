@@ -28,8 +28,8 @@ import path from 'node:path';
 
 import { getErrorMessage, isValidString } from 'matterbridge/utils';
 
+import type { HassDevice, HassEntity } from './haTypes.js';
 import { getEntityName, getPostfixedName, getRoomPrefixedName, isHidden, isIndividualEntity, isSplitEntity, utf8ByteLength } from './helpers.js';
-import type { HassDevice, HassEntity } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 
 /**

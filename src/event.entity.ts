@@ -27,8 +27,8 @@ import { Switch } from 'matterbridge/matter/clusters';
 import { isValidString } from 'matterbridge/utils';
 
 import { hassDomainEventConverter } from './converters.js';
+import type { HassEntity, HassState } from './haTypes.js';
 import { getDomain } from './helpers.js';
-import type { HassEntity, HassState } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 import type { MutableDevice } from './mutableDevice.js';
 

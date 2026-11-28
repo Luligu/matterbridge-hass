@@ -9,7 +9,7 @@ const NAME = 'StateCache';
 import type { NodeStorage } from 'matterbridge/storage';
 import { setupTest } from 'matterbridge/test-utils/vitest';
 
-import { type HassState, UnitOfTemperature, VacuumActivity } from '../src/homeAssistant.js';
+import { type HassState, UnitOfTemperature, VacuumActivity } from '../src/haTypes.js';
 import { StateCache } from '../src/stateCache.js';
 
 // Setup the test environment

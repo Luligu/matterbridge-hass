@@ -23,17 +23,8 @@ import { loggerLogSpy, setDebug, setupTest } from 'matterbridge/test-utils/vites
 import { wait } from 'matterbridge/utils';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import {
-  type HassArea,
-  type HassConfig,
-  type HassDevice,
-  type HassEntity,
-  type HassLabel,
-  type HassServices,
-  type HassState,
-  type HassWebSocketResponseResult,
-  HomeAssistant,
-} from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState, HassWebSocketResponseResult } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 
 // Setup the test environment
 await setupTest(NAME, false);

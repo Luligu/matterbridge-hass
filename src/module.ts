@@ -60,6 +60,7 @@ import {
   miredsToKelvin,
 } from './converters.js';
 import { addEventEntity } from './event.entity.js';
+import type { DeviceId, EntityId, HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState, HomeAssistantPrimitive } from './haTypes.js';
 import { addHelperEntity } from './helper.entity.js';
 import {
   getDomain,
@@ -77,19 +78,7 @@ import {
   satisfiesLabelFilter,
   utf8ByteLength,
 } from './helpers.js';
-import {
-  type DeviceId,
-  type EntityId,
-  type HassArea,
-  type HassConfig,
-  type HassDevice,
-  type HassEntity,
-  type HassLabel,
-  type HassServices,
-  type HassState,
-  HomeAssistant,
-  type HomeAssistantPrimitive,
-} from './homeAssistant.js';
+import { HomeAssistant } from './homeAssistant.js';
 import { MutableDevice } from './mutableDevice.js';
 import { savePayload } from './payload.js';
 import { writeReport } from './report.js';

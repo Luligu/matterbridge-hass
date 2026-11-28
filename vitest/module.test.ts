@@ -51,7 +51,8 @@ import {
 } from 'matterbridge/test-utils/vitest';
 import { wait } from 'matterbridge/utils';
 
-import { type HassArea, type HassConfig, type HassDevice, type HassEntity, type HassLabel, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 

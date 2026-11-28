@@ -38,11 +38,11 @@ import {
   type HassConfig,
   type HassState,
   type HassUnitSystem,
-  HomeAssistant,
   HVACMode,
   UnitOfTemperature,
   VacuumEntityFeature,
-} from '../src/homeAssistant.js';
+} from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 
 function createSelectState(options: string[]): HassState {
   return {

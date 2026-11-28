@@ -20,7 +20,8 @@ import { LogLevel } from 'matterbridge/logger';
 import { loggerLogSpy, setupTest } from 'matterbridge/test-utils/vitest';
 import { getIpv4InterfaceAddress, wait } from 'matterbridge/utils';
 
-import { type HassArea, type HassConfig, type HassDevice, type HassEntity, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassServices, HassState } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 
 // Setup the test environment
 await setupTest(NAME, false);
