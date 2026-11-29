@@ -17,18 +17,28 @@ concurrency:
 
 jobs:
   badges:
+    # Skip the job (shown as skipped, not failed) when the repository variable GIST_ID is not set
+    if: ${{ vars.GIST_ID != '' }}
     runs-on: ubuntu-latest
+    env:
+      GIST_ID: ${{ vars.GIST_ID }}
+      GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
     steps:
+      # Secrets cannot be used in an if condition, so the steps check the GIST_TOKEN env of the job
+      - name: Skip when the GIST_TOKEN secret is not set
+        if: ${{ env.GIST_TOKEN == '' }}
+        run: echo "::notice::The GIST_TOKEN secret is not set, the badge is not updated"
+
       - name: Checkout
+        if: ${{ env.GIST_TOKEN != '' }}
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        if: ${{ env.GIST_TOKEN != '' }}
         uses: actions/setup-node@v6
         with:
           node-version: 24.x
 
       - name: Update the npm downloads badge in the gist
-        env:
-          GIST_ID: ${{ vars.GIST_ID }}
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        if: ${{ env.GIST_TOKEN != '' }}
         run: node scripts/badges.mjs
