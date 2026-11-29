@@ -1,9 +1,11 @@
 /**
  * downloads.mjs
- * Version: 2.2.1
+ * Version: 2.3.0
  *
- * Prints daily npm downloads for the last 30 days and today for the package in ../package.json.
- * It queries an explicit date range because the npm `last-week` / `last-month` periods can return stale data.
+ * Prints daily npm downloads for the last 30 days and today for the package in ../package.json,
+ * followed by the total downloads of the last 18 months and the all time total since the package creation
+ * (summed over consecutive 18 months windows, the longest range npm accepts in a single query).
+ * It queries explicit date ranges because the npm `last-week` / `last-month` periods can return stale data.
  *
  * Usage:
  *   node scripts/downloads.mjs --version, -v  Show the script version
@@ -24,10 +26,16 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const scriptVersion = '2.2.1';
+const scriptVersion = '2.3.0';
 
-/** Number of days before today to include in the range. */
+/** Number of days before today to include in the daily range. */
 const rangeDays = 30;
+
+/** Number of months before today to include in the long period total (npm limits a query to 18 months). */
+const totalMonths = 18;
+
+/** First day for which npm has download data. */
+const npmFirstDay = '2015-01-10';
 
 /** Maximum number of trailing zero days treated as not yet published by npm. */
 const maxPendingDays = 2;
@@ -41,6 +49,14 @@ const maxPendingDays = 2;
  */
 
 /**
+ * @typedef {{ start: string, end: string, package: string, downloads: number }} NpmDownloadsPointResponse
+ */
+
+/**
+ * @typedef {{ total: number, avg: number, min: DownloadRow, max: DownloadRow }} DownloadSummary
+ */
+
+/**
  * Builds the help text.
  *
  * @returns {string} The usage message.
@@ -49,7 +65,7 @@ function usage() {
   return [
     'Usage: node scripts/downloads.mjs [--dry-run|-n]',
     '',
-    'Print the daily npm downloads of the last 30 days and today for the package in ../package.json.',
+    `Print the daily npm downloads of the last ${rangeDays} days and today, the total of the last ${totalMonths} months and the all time total for the package in ../package.json.`,
     '',
     '  --dry-run, -n  Print the package name without querying the npm registry',
     '  --version, -v  Show the script version',
@@ -58,14 +74,21 @@ function usage() {
 }
 
 /**
- * Read and parse a JSON file.
+ * Read the package name from a package.json file.
  *
- * @param {string} path - File path.
- * @returns {Promise<unknown>} Parsed JSON.
+ * @param {string} pkgPath - Path of the package.json.
+ * @returns {Promise<string>} The package name.
  */
-async function readJson(path) {
-  const raw = await readFile(path, 'utf8');
-  return JSON.parse(raw);
+async function readPackageName(pkgPath) {
+  const pkg = /** @type {unknown} */ (JSON.parse(await readFile(pkgPath, 'utf8')));
+  if (!pkg || typeof pkg !== 'object') {
+    throw new Error(`Unexpected JSON in ${pkgPath}`);
+  }
+  const name = /** @type {Record<string, unknown>} */ (pkg).name;
+  if (typeof name !== 'string' || !name) {
+    throw new Error(`Missing/invalid "name" in ${pkgPath}`);
+  }
+  return name;
 }
 
 /**
@@ -79,6 +102,50 @@ function dayKey(date) {
 }
 
 /**
+ * Return the date a number of days before the given date.
+ *
+ * @param {Date} date - Reference date.
+ * @param {number} days - Number of days to go back.
+ * @returns {Date} The earlier date.
+ */
+function daysBefore(date, days) {
+  return new Date(date.getTime() - days * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Return the same UTC day a number of months after (positive) or before (negative) the given date, clamped to the last day of the target month.
+ *
+ * @param {Date} date - Reference date.
+ * @param {number} months - Number of months to add.
+ * @returns {Date} The shifted date.
+ */
+function addMonths(date, months) {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay)));
+}
+
+/**
+ * Fetch a JSON document from the npm downloads API.
+ *
+ * @param {string} url - API URL.
+ * @returns {Promise<unknown>} Parsed JSON, or null when npm has no download data for the package.
+ */
+async function fetchNpm(url) {
+  const res = await fetch(url, { headers: { accept: 'application/json' } });
+
+  // npm answers 404 until it publishes the first daily count of a new package.
+  if (res.status === 404) return null;
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} fetching ${url}\n${text}`);
+  }
+  return /** @type {unknown} */ (await res.json());
+}
+
+/**
  * Fetch npm daily download stats for an explicit date range.
  *
  * @param {string} pkgName - NPM package name.
@@ -88,35 +155,103 @@ function dayKey(date) {
  */
 async function fetchRangeDownloads(pkgName, start, end) {
   const url = `https://api.npmjs.org/downloads/range/${start}:${end}/${encodeURIComponent(pkgName)}`;
-  const res = await fetch(url, {
-    headers: { accept: 'application/json' },
-  });
-
-  // npm answers 404 until it publishes the first daily count of a new package.
-  if (res.status === 404) return null;
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status} fetching ${url}\n${text}`);
-  }
-
-  const data = /** @type {NpmDownloadsRangeResponse} */ (await res.json());
-  if (!data || !Array.isArray(data.downloads)) {
+  const data = /** @type {NpmDownloadsRangeResponse | null} */ (await fetchNpm(url));
+  if (data !== null && !Array.isArray(data?.downloads)) {
     throw new Error(`Unexpected response shape from ${url}`);
   }
   return data;
 }
 
 /**
- * Sum the downloads for a set of daily rows.
+ * Fetch the npm total downloads for an explicit date range.
+ *
+ * @param {string} pkgName - NPM package name.
+ * @param {string} start - First day (YYYY-MM-DD).
+ * @param {string} end - Last day (YYYY-MM-DD).
+ * @returns {Promise<NpmDownloadsPointResponse | null>} Point response, or null when npm has no download data for the package.
+ */
+async function fetchPointDownloads(pkgName, start, end) {
+  const url = `https://api.npmjs.org/downloads/point/${start}:${end}/${encodeURIComponent(pkgName)}`;
+  const data = /** @type {NpmDownloadsPointResponse | null} */ (await fetchNpm(url));
+  if (data !== null && typeof data?.downloads !== 'number') {
+    throw new Error(`Unexpected response shape from ${url}`);
+  }
+  return data;
+}
+
+/**
+ * Fetch the creation day of the package from the npm registry.
+ *
+ * @param {string} pkgName - NPM package name.
+ * @returns {Promise<string | null>} The creation day (YYYY-MM-DD), or null when the package is not on the registry.
+ */
+async function fetchCreatedDay(pkgName) {
+  const url = `https://registry.npmjs.org/${pkgName.replace('/', '%2F')}`;
+  const data = /** @type {{ time?: { created?: unknown } } | null} */ (await fetchNpm(url));
+  const created = data?.time?.created;
+  if (data === null) return null;
+  if (typeof created !== 'string') {
+    throw new Error(`Missing creation time in ${url}`);
+  }
+  return created.slice(0, 10);
+}
+
+/**
+ * Fetch the npm total downloads from the package creation to today, summing consecutive windows of `totalMonths` months.
+ *
+ * @param {string} pkgName - NPM package name.
+ * @param {Date} today - Last day of the range.
+ * @returns {Promise<{ start: string, end: string, downloads: number } | null>} The all time total, or null when npm has no data for the package.
+ */
+async function fetchAllTimeDownloads(pkgName, today) {
+  const created = await fetchCreatedDay(pkgName);
+  if (!created) return null;
+  const start = created < npmFirstDay ? npmFirstDay : created;
+  const end = dayKey(today);
+
+  /** @type {Promise<NpmDownloadsPointResponse | null>[]} */
+  const windows = [];
+  for (let from = new Date(`${start}T00:00:00Z`); dayKey(from) <= end; ) {
+    const to = daysBefore(addMonths(from, totalMonths), 1);
+    windows.push(fetchPointDownloads(pkgName, dayKey(from), dayKey(to) < end ? dayKey(to) : end));
+    from = daysBefore(to, -1);
+  }
+
+  let downloads = 0;
+  for (const w of await Promise.all(windows)) downloads += w?.downloads ?? 0;
+  return { start, end, downloads };
+}
+
+/**
+ * Find the trailing zero days that npm has not published yet.
+ *
+ * @param {DownloadRow[]} rows - Daily rows sorted by day.
+ * @returns {Set<string>} The pending days.
+ */
+function findPendingDays(rows) {
+  const pendingDays = new Set();
+  for (let i = rows.length - 1; i >= 0 && pendingDays.size < maxPendingDays && rows[i].downloads === 0; i -= 1) {
+    pendingDays.add(rows[i].day);
+  }
+  return pendingDays;
+}
+
+/**
+ * Compute the total, average, minimum and maximum of a set of daily rows.
  *
  * @param {DownloadRow[]} rows - Daily rows.
- * @returns {number} Total downloads.
+ * @returns {DownloadSummary} The summary.
  */
-function sumDownloads(rows) {
+function summarize(rows) {
   let total = 0;
-  for (const r of rows) total += r.downloads || 0;
-  return total;
+  let min = rows[0] ?? { day: '-', downloads: 0 };
+  let max = min;
+  for (const r of rows) {
+    total += r.downloads;
+    if (r.downloads < min.downloads) min = r;
+    if (r.downloads > max.downloads) max = r;
+  }
+  return { total, avg: Math.round(total / (rows.length || 1)), min, max };
 }
 
 /**
@@ -127,7 +262,7 @@ function sumDownloads(rows) {
  * @returns {string} Left-padded string.
  */
 function padLeft(s, width) {
-  return s.length >= width ? s : ' '.repeat(width - s.length) + s;
+  return s.padStart(width);
 }
 
 /**
@@ -138,7 +273,7 @@ function padLeft(s, width) {
  * @returns {string} Right-padded string.
  */
 function padRight(s, width) {
-  return s.length >= width ? s : s + ' '.repeat(width - s.length);
+  return s.padEnd(width);
 }
 
 /**
@@ -157,62 +292,21 @@ function formatNumber(n) {
 const colorEnabled = Boolean(process.stdout.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb' && process.env.FORCE_COLOR !== '0');
 
 /**
- * Wrap a string with an ANSI SGR code.
+ * Build a function that wraps a string with an ANSI SGR code.
  *
  * @param {string} code - SGR code.
- * @param {string} text - Text to style.
- * @returns {string} Styled text.
+ * @returns {(text: string) => string} The styling function.
  */
-function ansi(code, text) {
-  return colorEnabled ? `\u001b[${code}m${text}\u001b[0m` : text;
-}
-
-/**
- * @param {string} s - Text.
- * @returns {string} Styled text.
- */
-function bold(s) {
-  return ansi('1', s);
-}
-
-/**
- * @param {string} s - Text.
- * @returns {string} Styled text.
- */
-function dim(s) {
-  return ansi('2', s);
-}
-
-/**
- * @param {string} s - Text.
- * @returns {string} Styled text.
- */
-function cyan(s) {
-  return ansi('36', s);
-}
-
-/**
- * @param {string} s - Text.
- * @returns {string} Styled text.
- */
-function green(s) {
-  return ansi('32', s);
-}
-
-/**
- * @param {string} s - Text.
- * @returns {string} Styled text.
- */
-function yellow(s) {
-  return ansi('33', s);
+function ansi(code) {
+  return (text) => (colorEnabled ? `\u001b[${code}m${text}\u001b[0m` : text);
 }
 
 const style = {
-  bold,
-  dim,
-  cyan,
-  green,
-  yellow,
+  bold: ansi('1'),
+  dim: ansi('2'),
+  cyan: ansi('36'),
+  green: ansi('32'),
+  yellow: ansi('33'),
 };
 
 /**
@@ -223,17 +317,7 @@ const style = {
  * @returns {Promise<void>}
  */
 async function printDownloads(pkgPath, dryRun) {
-  const pkgUnknown = await readJson(pkgPath);
-  if (!pkgUnknown || typeof pkgUnknown !== 'object') {
-    throw new Error(`Unexpected JSON in ${pkgPath}`);
-  }
-
-  /** @type {Record<string, unknown>} */
-  const pkg = /** @type {Record<string, unknown>} */ (pkgUnknown);
-  const name = pkg.name;
-  if (typeof name !== 'string' || !name) {
-    throw new Error(`Missing/invalid "name" in ${pkgPath}`);
-  }
+  const name = await readPackageName(pkgPath);
 
   if (dryRun) {
     console.log(`[dry-run] Would fetch the npm downloads of ${name}`);
@@ -242,8 +326,11 @@ async function printDownloads(pkgPath, dryRun) {
 
   const today = new Date();
   const end = dayKey(today);
-  const start = dayKey(new Date(today.getTime() - rangeDays * 24 * 60 * 60 * 1000));
-  const rangeData = await fetchRangeDownloads(name, start, end);
+  const [rangeData, pointData, allTimeData] = await Promise.all([
+    fetchRangeDownloads(name, dayKey(daysBefore(today, rangeDays)), end),
+    fetchPointDownloads(name, dayKey(addMonths(today, -totalMonths)), end),
+    fetchAllTimeDownloads(name, today),
+  ]);
   if (!rangeData) {
     console.log(`npm has no download data for ${name} yet: new packages appear after npm publishes their first daily count, usually within 1-2 days.`);
     return;
@@ -253,27 +340,14 @@ async function printDownloads(pkgPath, dryRun) {
   rows.sort((a, b) => a.day.localeCompare(b.day));
 
   // npm reports 0 for the latest days until it publishes their counts: mark the trailing zero days as pending.
-  const pendingDays = new Set();
-  for (let i = rows.length - 1; i >= 0 && pendingDays.size < maxPendingDays && rows[i].downloads === 0; i -= 1) {
-    pendingDays.add(rows[i].day);
-  }
-
-  const summaryRows = rows.filter((r) => !pendingDays.has(r.day));
-  const total = sumDownloads(summaryRows);
-  const days = summaryRows.length || 1;
-  const avg = Math.round(total / days);
-  let minRow = summaryRows[0] ?? { day: '-', downloads: 0 };
-  let maxRow = minRow;
-  for (const r of summaryRows) {
-    if (r.downloads < minRow.downloads) minRow = r;
-    if (r.downloads > maxRow.downloads) maxRow = r;
-  }
+  const pendingDays = findPendingDays(rows);
+  const { total, avg, min, max } = summarize(rows.filter((r) => !pendingDays.has(r.day)));
 
   const dayWidth = Math.max(3, ...rows.map((r) => r.day.length));
   const downloadStrings = rows.map((r) => formatNumber(r.downloads));
   const downloadsWidth = Math.max('DOWNLOADS'.length, ...downloadStrings.map((s) => s.length));
   const rangeStart = rows[0]?.day ?? rangeData.start;
-  const rangeEnd = rows[rows.length - 1]?.day ?? rangeData.end;
+  const rangeEnd = rows.at(-1)?.day ?? rangeData.end;
 
   console.log(style.bold(style.cyan(`npm downloads (last ${rangeDays} days + today)`)));
   console.log(`${style.dim('Package:')} ${rangeData.package}`);
@@ -283,12 +357,10 @@ async function printDownloads(pkgPath, dryRun) {
   console.log(`${style.dim(padRight('DAY', dayWidth))} ${style.dim(padLeft('DOWNLOADS', downloadsWidth))}`);
   console.log(style.dim(`${'-'.repeat(dayWidth)} ${'-'.repeat(downloadsWidth)}`));
 
-  for (let i = 0; i < rows.length; i += 1) {
-    const r = rows[i];
-    const downloads = downloadStrings[i];
-    const renderedDownloads = pendingDays.has(r.day) ? style.dim(padLeft('pending', downloadsWidth)) : padLeft(downloads, downloadsWidth);
+  rows.forEach((r, i) => {
+    const renderedDownloads = pendingDays.has(r.day) ? style.dim(padLeft('pending', downloadsWidth)) : padLeft(downloadStrings[i], downloadsWidth);
     console.log(`${padRight(r.day, dayWidth)} ${renderedDownloads}`);
-  }
+  });
 
   console.log('');
   console.log(style.dim('Summary'));
@@ -297,8 +369,14 @@ async function printDownloads(pkgPath, dryRun) {
   }
   console.log(`${style.dim('Total:   ')} ${style.bold(style.green(formatNumber(total)))}`);
   console.log(`${style.dim('Avg/day: ')} ${style.yellow(formatNumber(avg))}`);
-  console.log(`${style.dim('Min:     ')} ${formatNumber(minRow.downloads)} (${minRow.day})`);
-  console.log(`${style.dim('Max:     ')} ${formatNumber(maxRow.downloads)} (${maxRow.day})`);
+  console.log(`${style.dim('Min:     ')} ${formatNumber(min.downloads)} (${min.day})`);
+  console.log(`${style.dim('Max:     ')} ${formatNumber(max.downloads)} (${max.day})`);
+  if (pointData) {
+    console.log(`${style.dim(padRight(`Last ${totalMonths}m:`, 9))} ${style.bold(style.green(formatNumber(pointData.downloads)))} (${pointData.start} .. ${pointData.end})`);
+  }
+  if (allTimeData) {
+    console.log(`${style.dim('All time:')} ${style.bold(style.green(formatNumber(allTimeData.downloads)))} (${allTimeData.start} .. ${allTimeData.end})`);
+  }
 }
 
 /**

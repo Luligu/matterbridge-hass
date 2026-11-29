@@ -33,6 +33,9 @@ If you like this project and find it useful, please consider giving it a star on
 - [homeAssistant]: Double the default response timeout from 5 to 10 seconds.
 - [homeAssistant]: `fetch()` takes an optional timeout and returns `Promise<T>` (default `unknown`) instead of `Promise<any>`.
 - [homeAssistant]: Extract Home Assistant types, enums, and constants into `src/haTypes.ts`.
+- [scripts]: Update `scripts/downloads.mjs` to v.2.3.0.
+- [workflows]: Add `.github/workflows/badges.yml`.
+- [scripts]: Add `scripts/badges.mjs` to v.1.0.1.
 
 ### Fixed
 
