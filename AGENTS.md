@@ -1,13 +1,13 @@
-# Matterbridge Agents Instructions (v.1.0.12)
+# Matterbridge Agents Instructions (v.1.0.13)
 
 ## Git — HARD RULES (non-negotiable)
 
+- NEVER rewrite existing history: no rebase, amend, force-push, reset --hard, filter-branch, or reflog edits without authorization.
+- NEVER delete branches or tags (no branch -D, branch -d, push --delete, or tag -d) without authorization.
+- NEVER run a destructive or irreversible Git command without authorization.
 - Read-only Git commands are always allowed: status, diff, log, show, blame, and branch/tag listing. Fetch is also allowed, although it updates remote-tracking refs; do not use options that delete refs, such as --prune.
-- NEVER rewrite existing history: no rebase, amend, force-push, reset --hard, filter-branch, or reflog edits. These actions are prohibited even under the authorization procedure below.
-- NEVER delete branches or tags (no branch -D, branch -d, push --delete, or tag -d).
 - Staging changes, making local commits, pushing, and creating new branches are allowed ONLY when I ask for them AND authorize the exact command using the procedure below. My initial request is not authorization.
 - Except for the explicitly allowed commands above, every Git command that changes the working tree, index, refs, or history requires authorization using the same procedure. This includes pull, merge, checkout/switch, restore, clean, cherry-pick, revert, tag creation, and stash operations.
-- NEVER run a destructive or irreversible Git command without authorization. Actions explicitly prohibited above remain prohibited.
 
 ### Authorization procedure
 

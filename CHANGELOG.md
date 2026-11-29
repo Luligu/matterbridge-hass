@@ -36,6 +36,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [scripts]: Update `scripts/downloads.mjs` to v.2.3.0.
 - [workflows]: Add `.github/workflows/badges.yml`, skipped when the `GIST_ID` variable or the `GIST_TOKEN` secret is not set.
 - [scripts]: Add `scripts/badges.mjs` to v.1.0.1.
+- [agents]: Update `AGENTS.md` to v.1.0.13.
 
 ### Fixed
 
