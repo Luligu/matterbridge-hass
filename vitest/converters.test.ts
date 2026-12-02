@@ -7,7 +7,7 @@
 /* oxlint-disable vitest/no-conditional-expect */
 
 import { airQualitySensor, electricalSensor, powerSource, pressureSensor } from 'matterbridge';
-import { AirQuality, FanControl, PowerSource, Thermostat } from 'matterbridge/matter/clusters';
+import { AirQuality, ColorControl, FanControl, LevelControl, OnOff, PowerSource, Thermostat } from 'matterbridge/matter/clusters';
 
 import {
   clamp,
@@ -16,6 +16,7 @@ import {
   convertHAFanPresetModesToMatter,
   convertHAXYToMatter,
   convertMatterXYToHA,
+  executesIfOff,
   getCoverCapabilities,
   getFeatureNames,
   hassCommandConverter,
@@ -357,52 +358,65 @@ describe('HassPlatform converters', () => {
     hassCommandConverter.forEach((converter) => {
       expect(converter.domain.length).toBeGreaterThan(0);
       if (converter.converter && converter.domain === 'cover' && converter.service === 'set_cover_position') {
-        expect(converter.converter({ liftPercent100thsValue: 10000 }, {})).toEqual({ position: 0 });
+        expect(converter.converter({ liftPercent100thsValue: 10000 }, undefined, {})).toEqual({ position: 0 });
       }
       if (converter.converter && converter.domain === 'cover' && converter.service === 'set_cover_position') {
-        expect(converter.converter({ liftPercent100thsValue: 3000 }, {})).toEqual({ position: 70 });
+        expect(converter.converter({ liftPercent100thsValue: 3000 }, undefined, {})).toEqual({ position: 70 });
       }
       if (converter.converter && converter.domain === 'cover' && converter.service === 'set_cover_position') {
-        expect(converter.converter({ liftPercent100thsValue: 0 }, {})).toEqual({ position: 100 });
+        expect(converter.converter({ liftPercent100thsValue: 0 }, undefined, {})).toEqual({ position: 100 });
       }
       if (converter.converter && converter.domain === 'cover' && converter.service === 'set_cover_tilt_position') {
-        expect(converter.converter({ tiltPercent100thsValue: 10000 }, {})).toEqual({ tilt_position: 0 });
-        expect(converter.converter({ tiltPercent100thsValue: 3000 }, {})).toEqual({ tilt_position: 70 });
-        expect(converter.converter({ tiltPercent100thsValue: 0 }, {})).toEqual({ tilt_position: 100 });
+        expect(converter.converter({ tiltPercent100thsValue: 10000 }, undefined, {})).toEqual({ tilt_position: 0 });
+        expect(converter.converter({ tiltPercent100thsValue: 3000 }, undefined, {})).toEqual({ tilt_position: 70 });
+        expect(converter.converter({ tiltPercent100thsValue: 0 }, undefined, {})).toEqual({ tilt_position: 100 });
       }
       if (converter.converter && converter.domain === 'valve' && converter.service === 'set_valve_position') {
-        expect(converter.converter({ targetLevel: 100 }, {})).toEqual({ position: 100 });
+        expect(converter.converter({ targetLevel: 100 }, undefined, {})).toEqual({ position: 100 });
       }
       if (converter.converter && converter.domain === 'valve' && converter.service === 'set_valve_position') {
-        expect(converter.converter({ targetLevel: 0 }, {})).toEqual({ position: 0 });
+        expect(converter.converter({ targetLevel: 0 }, undefined, {})).toEqual({ position: 0 });
       }
       if (converter.converter && converter.command === 'moveToLevel') {
-        expect(converter.converter({ level: 254 }, undefined as any, undefined as any)).toEqual({ brightness: 255 });
+        expect(converter.converter({ level: 254 }, undefined, undefined as any, undefined as any)).toEqual({ brightness: 255 });
       }
       if (converter.converter && converter.command === 'moveToLevelWithOnOff') {
-        expect(converter.converter({ level: 56 }, undefined as any, undefined as any)).toEqual({ brightness: 56 });
+        expect(converter.converter({ level: 56 }, undefined, undefined as any, undefined as any)).toEqual({ brightness: 56 });
       }
-      if (converter.converter && (converter.command === 'step' || (converter.command as string) === 'stepWithOnOff')) {
-        expect(converter.converter({ stepMode: 0, stepSize: 254 }, undefined as any, undefined as any)).toEqual({ brightness_step: 255 });
-        expect(converter.converter({ stepMode: 1, stepSize: 127 }, undefined as any, undefined as any)).toEqual({ brightness_step: -128 });
-        expect(converter.converter({ stepMode: 0, stepSize: 0 }, undefined as any, undefined as any)).toEqual({ brightness_step: 0 });
+      if (converter.converter && (converter.command === 'LevelControl.step' || converter.command === 'LevelControl.stepWithOnOff')) {
+        expect(converter.converter({ stepMode: 0, stepSize: 254 }, undefined, undefined as any, undefined as any)).toEqual({ brightness_step: 255 });
+        expect(converter.converter({ stepMode: 1, stepSize: 127 }, undefined, undefined as any, undefined as any)).toEqual({ brightness_step: -128 });
+        expect(converter.converter({ stepMode: 0, stepSize: 0 }, undefined, undefined as any, undefined as any)).toEqual({ brightness_step: 0 });
+      }
+      if (converter.converter && converter.command === 'LevelControl.step') {
+        const endpointWithLevel = { getAttribute: (_c: unknown, attr: string) => (attr === 'minLevel' ? 1 : 200) } as any;
+        const endpointAtLowLevel = { getAttribute: (_c: unknown, attr: string) => (attr === 'minLevel' ? 1 : 10) } as any;
+        const endpointWithNulls = { getAttribute: () => null } as any;
+        expect(converter.converter({ stepMode: LevelControl.StepMode.Down, stepSize: 50 }, endpointWithLevel, undefined as any)).toEqual({ brightness_step: -50 });
+        expect(converter.converter({ stepMode: LevelControl.StepMode.Down, stepSize: 20 }, endpointAtLowLevel, undefined as any)).toEqual({ brightness: 1 });
+        expect(converter.converter({ stepMode: LevelControl.StepMode.Down, stepSize: 20 }, endpointWithNulls, undefined as any)).toEqual({ brightness: 1 });
       }
       if (converter.converter && converter.command === 'moveToColorTemperature') {
-        expect(converter.converter({ colorTemperatureMireds: 200 }, undefined as any, { attributes: {} } as HassState)).toEqual({ color_temp_kelvin: 5000 });
+        expect(converter.converter({ colorTemperatureMireds: 200 }, undefined, undefined as any, { attributes: {} } as HassState)).toEqual({ color_temp_kelvin: 5000 });
       }
       if (converter.converter && converter.command === 'moveToColorTemperature') {
         expect(
-          converter.converter({ colorTemperatureMireds: 200 }, undefined as any, { attributes: { min_color_temp_kelvin: 1, max_color_temp_kelvin: 10000 } } as HassState),
+          converter.converter(
+            { colorTemperatureMireds: 200 },
+            undefined,
+            undefined as any,
+            { attributes: { min_color_temp_kelvin: 1, max_color_temp_kelvin: 10000 } } as HassState,
+          ),
         ).toEqual({ color_temp_kelvin: 5000 });
       }
       if (converter.converter && converter.command === 'moveToColor') {
-        expect(converter.converter({ colorX: 32000, colorY: 32000 }, undefined as any, undefined as any)).toEqual({ xy_color: [0.4883, 0.4883] });
+        expect(converter.converter({ colorX: 32000, colorY: 32000 }, undefined, undefined as any, undefined as any)).toEqual({ xy_color: [0.4883, 0.4883] });
       }
       if (converter.converter && converter.command === 'moveToHue') {
-        expect(converter.converter({ hue: 100 }, { currentSaturation: { value: 50 } }, undefined as any)).toEqual({ hs_color: [142, 20] });
+        expect(converter.converter({ hue: 100 }, undefined, { currentSaturation: { value: 50 } }, undefined as any)).toEqual({ hs_color: [142, 20] });
       }
       if (converter.converter && converter.command === 'moveToSaturation') {
-        expect(converter.converter({ saturation: 50 }, { currentHue: { value: 100 } }, undefined as any)).toEqual({ hs_color: [142, 20] });
+        expect(converter.converter({ saturation: 50 }, undefined, { currentHue: { value: 100 } }, undefined as any)).toEqual({ hs_color: [142, 20] });
       }
       if (converter.converter && converter.command === 'moveToHueAndSaturation') {
         expect(
@@ -411,36 +425,39 @@ describe('HassPlatform converters', () => {
               hue: 100,
               saturation: 50,
             },
+            undefined,
             undefined as any,
             undefined as any,
           ),
         ).toEqual({ hs_color: [142, 20] });
       }
       if (converter.converter && converter.command === 'changeToMode' && converter.service === 'select_option') {
-        expect(converter.converter({ newMode: 2 }, undefined as any, createSelectState(['Eco', 'Comfort']))).toEqual({ option: 'Comfort' });
-        expect(converter.converter({}, undefined as any, createSelectState(['Eco', 'Comfort']))).toBeUndefined();
-        expect(converter.converter({ newMode: 3 }, undefined as any, createSelectState(['Eco', 'Comfort']))).toBeUndefined();
-        expect(converter.converter({ newMode: 1 }, undefined as any, createSelectState([]))).toBeUndefined();
+        expect(converter.converter({ newMode: 2 }, undefined, undefined as any, createSelectState(['Eco', 'Comfort']))).toEqual({ option: 'Comfort' });
+        expect(converter.converter({}, undefined, undefined as any, createSelectState(['Eco', 'Comfort']))).toBeUndefined();
+        expect(converter.converter({ newMode: 3 }, undefined, undefined as any, createSelectState(['Eco', 'Comfort']))).toBeUndefined();
+        expect(converter.converter({ newMode: 1 }, undefined, undefined as any, createSelectState([]))).toBeUndefined();
       }
       if (converter.command === 'changeToMode' && converter.domain === 'vacuum') {
         if (typeof converter.service !== 'function') expect.unreachable('vacuum changeToMode service must be a function');
         const state = { attributes: { supported_features: VacuumEntityFeature.RETURN_HOME } } as HassState;
-        expect(converter.service({ newMode: 1 }, { currentMode: 2 }, state)).toBe('return_to_base');
-        expect(converter.service({ newMode: 2 }, { currentMode: 1 }, state)).toBe('start');
-        expect(converter.service({ newMode: 1 }, { currentMode: 1 }, state)).toBeUndefined();
-        expect(converter.service({ newMode: 3 }, { currentMode: 1 }, state)).toBeUndefined();
+        expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 }, state)).toBe('return_to_base');
+        expect(converter.service({ newMode: 2 }, undefined, { currentMode: 1 }, state)).toBe('start');
+        expect(converter.service({ newMode: 1 }, undefined, { currentMode: 1 }, state)).toBeUndefined();
+        expect(converter.service({ newMode: 3 }, undefined, { currentMode: 1 }, state)).toBeUndefined();
         expect(
-          converter.service({ newMode: 1 }, { currentMode: 2 }, { attributes: { supported_features: VacuumEntityFeature.STOP + VacuumEntityFeature.PAUSE } } as HassState),
+          converter.service({ newMode: 1 }, undefined, { currentMode: 2 }, {
+            attributes: { supported_features: VacuumEntityFeature.STOP + VacuumEntityFeature.PAUSE },
+          } as HassState),
         ).toBe('stop');
-        expect(converter.service({ newMode: 1 }, { currentMode: 2 }, { attributes: { supported_features: VacuumEntityFeature.PAUSE } } as HassState)).toBe('pause');
-        expect(converter.service({ newMode: 1 }, { currentMode: 2 }, { attributes: {} } as HassState)).toBeUndefined();
-        expect(converter.service({ newMode: 1 }, { currentMode: 2 })).toBeUndefined();
+        expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 }, { attributes: { supported_features: VacuumEntityFeature.PAUSE } } as HassState)).toBe('pause');
+        expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 }, { attributes: {} } as HassState)).toBeUndefined();
+        expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 })).toBeUndefined();
       }
       if (converter.command === 'goHome' && converter.domain === 'vacuum') {
         if (typeof converter.service !== 'function') expect.unreachable('vacuum goHome service must be a function');
-        expect(converter.service({}, {}, { attributes: { supported_features: VacuumEntityFeature.RETURN_HOME } } as HassState)).toBe('return_to_base');
-        expect(converter.service({}, {}, { attributes: { supported_features: VacuumEntityFeature.START } } as HassState)).toBeUndefined();
-        expect(converter.service({}, {})).toBeUndefined();
+        expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.RETURN_HOME } } as HassState)).toBe('return_to_base');
+        expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.START } } as HassState)).toBeUndefined();
+        expect(converter.service({}, undefined, {})).toBeUndefined();
       }
     });
   });
@@ -698,5 +715,28 @@ describe('HassPlatform converters', () => {
       expect(convertHAClimateAutoToMatter({ autoMode: false, heating: true, cooling: true }, Thermostat.SystemMode.Off, noCurrent)).toBeUndefined();
       expect(convertHAClimateAutoToMatter({ autoMode: false, heating: true, cooling: true }, Thermostat.SystemMode.Off, noTarget)).toBeUndefined();
     });
+  });
+
+  it('should evaluate executesIfOff', () => {
+    const createEndpoint = (onOff?: boolean, executeIfOff?: boolean, colorExecuteIfOff?: boolean): any => ({
+      hasClusterServer: (cluster: unknown) =>
+        (cluster === OnOff && onOff !== undefined) || (cluster === LevelControl && executeIfOff !== undefined) || (cluster === ColorControl && colorExecuteIfOff !== undefined),
+      getAttribute: (cluster: unknown, attr: string): unknown => {
+        if (cluster === OnOff && attr === 'onOff') return onOff;
+        if (cluster === LevelControl && attr === 'options') return { executeIfOff };
+        if (cluster === ColorControl && attr === 'options') return { executeIfOff: colorExecuteIfOff };
+        return null;
+      },
+    });
+
+    expect(executesIfOff({}, createEndpoint(), LevelControl)).toBe(true);
+    expect(executesIfOff({}, createEndpoint(true), LevelControl)).toBe(true);
+    expect(executesIfOff({}, createEndpoint(false), LevelControl)).toBe(false);
+    expect(executesIfOff({}, createEndpoint(false, false), LevelControl)).toBe(false);
+    expect(executesIfOff({}, createEndpoint(false, true), LevelControl)).toBe(true);
+    expect(executesIfOff({}, createEndpoint(false, false, true), ColorControl)).toBe(true);
+    expect(executesIfOff({}, createEndpoint(false, true, false), ColorControl)).toBe(false);
+    expect(executesIfOff({ optionsMask: { executeIfOff: true }, optionsOverride: { executeIfOff: true } }, createEndpoint(false, false), LevelControl)).toBe(true);
+    expect(executesIfOff({ optionsMask: { executeIfOff: true }, optionsOverride: { executeIfOff: false } }, createEndpoint(false, true), LevelControl)).toBe(false);
   });
 });

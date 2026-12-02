@@ -51,6 +51,7 @@ import {
   clamp,
   convertHAClimateAutoToMatter,
   convertMatterXYToHA,
+  executesIfOff,
   hassCommandConverter,
   hassDomainBinarySensorsConverter,
   hassDomainEventConverter,
@@ -1087,7 +1088,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     const domain = entityId.split('.')[0];
     const hassCommand = hassCommandConverter.find((cvt) => cvt.command === command && cvt.domain === domain);
     if (hassCommand) {
-      const service = typeof hassCommand.service === 'function' ? hassCommand.service(data.request, data.attributes, state) : hassCommand.service;
+      const service = typeof hassCommand.service === 'function' ? hassCommand.service(data.request, data.endpoint, data.attributes, state) : hassCommand.service;
       if (!service) return;
       if (domain === 'cover') {
         // Special handling for cover goToLiftPercentage command. When goToLiftPercentage is called with 0, we may call the open service and when called with 10000 we may call the close service.
@@ -1121,20 +1122,29 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           await this.ha.callService(hassCommand.domain, 'stop_cover_tilt', entityId);
         }
       }
+      // Special handling for light commands. Hass service light.turn_on will turn on the light if it's off while in Matter we can change brightness or color while the light is off if options.executeIfOff is set to true.
       if (domain === 'light') {
-        // Special handling for light commands. Hass service light.turn_on will turn on the light if it's off while in Matter we can change brightness or color while the light is off if options.executeIfOff is set to true.
+        // Matter 1.6.1 Application Cluster Specification § 1.6.7.3.4: if StepSize is 0, the command has no effect and returns INVALID_COMMAND.
+        if ((command === 'LevelControl.step' || command === 'LevelControl.stepWithOnOff') && data.request['stepSize'] === 0) {
+          return;
+        }
         const onOff = data.endpoint.getAttribute(OnOff, 'onOff', data.endpoint.log);
-        if (onOff === false && ['moveToLevel', 'step', 'moveToColorTemperature', 'moveToColor', 'moveToHue', 'moveToSaturation', 'moveToHueAndSaturation'].includes(command)) {
+        // Matter 1.6.1 Application Cluster Specification § 1.6.4.1.2, § 1.6.6.9, § 3.2.7.11: 'without On/Off' and Color Control commands SHALL NOT affect OnOff; track ExecuteIfOff updates while off.
+        if (
+          onOff === false &&
+          ['moveToLevel', 'LevelControl.step', 'moveToColorTemperature', 'moveToColor', 'moveToHue', 'moveToSaturation', 'moveToHueAndSaturation'].includes(command)
+        ) {
           data.endpoint.log.debug(
             `Command ${ign}${command}${rs}${db} for domain ${CYAN}${domain}${db} entity ${CYAN}${entityId}${db} received while the light is off => skipping it`,
           );
-          // Add the entity to the set of entities that may (we assume options.executeIfOff) have received an update while being off, so when the light will be turned on we will apply the last updates received while it was off.
-          this.offUpdatedEntities.add(entityId);
+          // Add the entity to the set of entities that received an executeIfOff update while off, so when the light is turned on we apply the last updates received while it was off.
+          if (executesIfOff(data.request, data.endpoint, data.cluster === 'colorControl' ? ColorControl : LevelControl)) this.offUpdatedEntities.add(entityId);
           return; // Skip the command if the light is off. Matter will store the values in the clusters and we apply them when the light is turned on
         }
 
-        // Turn off the light if level <= minLevel. Not managed by the hassCommandConverter since it's a special case for lights that we can manage better here to avoid calling the turn_on service.
-        if (command === 'moveToLevelWithOnOff' && data.request['level'] <= (data.endpoint.getAttribute(LevelControl, 'minLevel') ?? 1)) {
+        // Matter 1.6.1 Application Cluster Specification § 1.6.4.1.2, § 1.6.4.2: reducing level to minLevel (1 for Lighting) on 'with On/Off' sets OnOff to FALSE.
+        const minLevel = data.endpoint.getAttribute(LevelControl, 'minLevel') ?? 1;
+        if (command === 'moveToLevelWithOnOff' && data.request['level'] <= minLevel) {
           data.endpoint.log.debug(
             `Command ${ign}${command}${rs}${db} for domain ${CYAN}${domain}${db} entity ${CYAN}${entityId}${db} received with level = minLevel => turn off the light`,
           );
@@ -1142,9 +1152,31 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           return;
         }
 
+        // Matter 1.6.1 Application Cluster Specification § 1.6.7.3.4, § 1.6.4.1.2: Step clamps at minLevel/maxLevel; stepping down to minLevel on 'with On/Off' sets OnOff to FALSE.
+        let stepTarget: number | undefined;
+        if (command === 'LevelControl.stepWithOnOff') {
+          const currentLevel = data.endpoint.getAttribute(LevelControl, 'currentLevel') ?? minLevel;
+          const maxLevel = data.endpoint.getAttribute(LevelControl, 'maxLevel') ?? 254;
+          stepTarget =
+            data.request['stepMode'] === LevelControl.StepMode.Down
+              ? Math.max(minLevel, currentLevel - data.request['stepSize'])
+              : Math.min(maxLevel, currentLevel + data.request['stepSize']);
+          if (data.request['stepMode'] === LevelControl.StepMode.Down && stepTarget <= minLevel) {
+            data.endpoint.log.debug(
+              `Command ${ign}${command}${rs}${db} for domain ${CYAN}${domain}${db} entity ${CYAN}${entityId}${db} received with level = minLevel => turn off the light`,
+            );
+            await this.ha.callService('light', 'turn_off', entityId);
+            return;
+          }
+        }
+
+        // Matter 1.6.1 Application Cluster Specification § 1.6.4.1.2: increasing level above minLevel on 'with On/Off' sets OnOff to TRUE; apply any ExecuteIfOff updates queued while off.
         if (
           onOff === false &&
-          (command === 'on' || command === 'toggle' || (command === 'moveToLevelWithOnOff' && data.request['level'] > (data.endpoint.getAttribute(LevelControl, 'minLevel') ?? 1)))
+          (command === 'on' ||
+            command === 'toggle' ||
+            (command === 'moveToLevelWithOnOff' && data.request['level'] > minLevel) ||
+            (command === 'LevelControl.stepWithOnOff' && stepTarget !== undefined && stepTarget > minLevel))
         ) {
           // We need to add the current Matter cluster attributes since we are turning on the light and it was off
           const serviceAttributes: Record<string, HomeAssistantPrimitive> = {};
@@ -1157,6 +1189,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           if (isValidNumber(brightness, 1, 255) && this.offUpdatedEntities.has(entityId)) serviceAttributes['brightness'] = brightness;
           // The moveToLevelWithOnOff command has a request with level so we use it instead of the stored currentLevel attribute we use for the other commands on and toggle.
           if (command === 'moveToLevelWithOnOff' && isValidNumber(data.request['level'], 2, 254)) serviceAttributes['brightness'] = Math.round((data.request['level'] / 254) * 255);
+          if (command === 'LevelControl.stepWithOnOff' && isValidNumber(stepTarget, 2, 254)) serviceAttributes['brightness'] = Math.round((stepTarget / 254) * 255);
 
           // The actual color mode is determined by the colorMode attribute of the ColorControl cluster. In Home Assistant we need to pass only a single color attribute without the 'color_mode' attribute.
           const colorMode: ColorControl.ColorMode | undefined =
@@ -1229,7 +1262,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         }
       }
       // Normal execution for all the other commands and domains, we use the converter if present to get the service attributes and then call the service.
-      const serviceAttributes: Record<string, HomeAssistantPrimitive> = hassCommand.converter ? hassCommand.converter(data.request, data.attributes, state) : undefined;
+      const serviceAttributes: Record<string, HomeAssistantPrimitive> = hassCommand.converter
+        ? hassCommand.converter(data.request, data.endpoint, data.attributes, state)
+        : undefined;
       if (isValidNumber(data.request?.transitionTime, 1)) serviceAttributes['transition'] = Math.round(data.request.transitionTime / 10);
       await this.ha.callService(hassCommand.domain, service, entityId, serviceAttributes);
     } else {
