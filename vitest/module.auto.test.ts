@@ -47,8 +47,9 @@ import {
   stopServerNode,
 } from 'matterbridge/test-utils/vitest';
 
+import type { HassConfig, HassContext, HassEntity, HassServices, HassState } from '../src/haTypes.js';
 import { createUniqueId, generateArea, generateDevice, generateEntity, generateLabel, generateState, getDomain, getEntityName, getName } from '../src/helpers.js';
-import { type HassConfig, type HassContext, type HassEntity, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
@@ -213,6 +214,7 @@ describe('Matterbridge ' + NAME, () => {
       haPlatform.ha.hassAreas.clear();
       haPlatform.ha.hassLabels.clear();
       haPlatform.ha.hassServices = {};
+      haPlatform.ha.dataFetched = true;
       haPlatform.ha.hassConfig = {} as HassConfig;
       await haPlatform.clearSelect();
       await haPlatform.unregisterAllDevices();
@@ -260,6 +262,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.connected = true; // Simulate a connected Home Assistant instance
     haPlatform.ha.hassConfig = {} as HassConfig; // Simulate Home Assistant configuration
     haPlatform.ha.hassServices = {}; // Simulate Home Assistant services
+    haPlatform.ha.dataFetched = true;
   });
 
   describe.each(['device', 'individual', 'split'] as const)('duplicate %s names', (kind) => {

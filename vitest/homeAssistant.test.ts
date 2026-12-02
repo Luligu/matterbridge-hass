@@ -23,17 +23,8 @@ import { loggerLogSpy, setDebug, setupTest } from 'matterbridge/test-utils/vites
 import { wait } from 'matterbridge/utils';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import {
-  type HassArea,
-  type HassConfig,
-  type HassDevice,
-  type HassEntity,
-  type HassLabel,
-  type HassServices,
-  type HassState,
-  type HassWebSocketResponseResult,
-  HomeAssistant,
-} from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState, HassWebSocketResponseResult } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 
 // Setup the test environment
 await setupTest(NAME, false);
@@ -406,7 +397,7 @@ describe('HomeAssistant', () => {
 
   it('should parse core_config_updated event messages from Home Assistant', async () => {
     client.send(JSON.stringify({ type: 'event', event: { event_type: 'core_config_updated' }, id: (homeAssistant as any).eventsSubscribeId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Event ${CYAN}core_config_updated${db} received id ${CYAN}${(homeAssistant as any).eventsSubscribeId}${db}`);
     expect((homeAssistant as any).fetchTimeout).not.toBeNull();
     expect((homeAssistant as any).fetchQueue.has('get_config')).toBeTruthy();
@@ -414,13 +405,13 @@ describe('HomeAssistant', () => {
 
     vi.clearAllMocks();
     (homeAssistant as any).onFetchTimeout();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Received config.`);
   });
 
   it('should parse device_registry_updated event messages from Home Assistant', async () => {
     client.send(JSON.stringify({ type: 'event', event: { event_type: 'device_registry_updated' }, id: (homeAssistant as any).eventsSubscribeId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Event ${CYAN}device_registry_updated${db} received id ${CYAN}${(homeAssistant as any).eventsSubscribeId}${db}`);
     expect((homeAssistant as any).fetchTimeout).not.toBeNull();
     expect((homeAssistant as any).fetchQueue.has('config/device_registry/list')).toBeTruthy();
@@ -429,7 +420,7 @@ describe('HomeAssistant', () => {
     vi.clearAllMocks();
     device_registry_response.push({ id: 'mydeviceid', name: 'My Device' } as HassDevice);
     (homeAssistant as any).onFetchTimeout();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Received 1 devices.`);
     expect(homeAssistant.hassDevices.get('mydeviceid')).toBeDefined();
     expect(homeAssistant.hassDevices.get('mydeviceid')?.name).toBe('My Device');
@@ -438,7 +429,7 @@ describe('HomeAssistant', () => {
 
   it('should parse entity_registry_updated event messages from Home Assistant', async () => {
     client.send(JSON.stringify({ type: 'event', event: { event_type: 'entity_registry_updated' }, id: (homeAssistant as any).eventsSubscribeId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Event ${CYAN}entity_registry_updated${db} received id ${CYAN}${(homeAssistant as any).eventsSubscribeId}${db}`);
     expect((homeAssistant as any).fetchTimeout).not.toBeNull();
     expect((homeAssistant as any).fetchQueue.has('config/entity_registry/list')).toBeTruthy();
@@ -447,7 +438,7 @@ describe('HomeAssistant', () => {
     vi.clearAllMocks();
     entity_registry_response.push({ entity_id: 'myentityid', device_id: 'mydeviceid' } as HassEntity);
     (homeAssistant as any).onFetchTimeout();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Received 1 entities.`);
     expect(homeAssistant.hassEntities.get('myentityid')).toBeDefined();
     expect(homeAssistant.hassEntities.get('myentityid')?.device_id).toBe('mydeviceid');
@@ -456,7 +447,7 @@ describe('HomeAssistant', () => {
 
   it('should parse area_registry_updated event messages from Home Assistant', async () => {
     client.send(JSON.stringify({ type: 'event', event: { event_type: 'area_registry_updated' }, id: (homeAssistant as any).eventsSubscribeId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Event ${CYAN}area_registry_updated${db} received id ${CYAN}${(homeAssistant as any).eventsSubscribeId}${db}`);
     expect((homeAssistant as any).fetchTimeout).not.toBeNull();
     expect((homeAssistant as any).fetchQueue.has('config/area_registry/list')).toBeTruthy();
@@ -465,7 +456,7 @@ describe('HomeAssistant', () => {
     vi.clearAllMocks();
     area_registry_response.push({ area_id: 'myareaid', name: 'My Area' } as HassArea);
     (homeAssistant as any).onFetchTimeout();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Received 1 areas.`);
     expect(homeAssistant.hassAreas.get('myareaid')).toBeDefined();
     expect(homeAssistant.hassAreas.get('myareaid')?.name).toBe('My Area');
@@ -474,7 +465,7 @@ describe('HomeAssistant', () => {
 
   it('should parse label_registry_updated event messages from Home Assistant', async () => {
     client.send(JSON.stringify({ type: 'event', event: { event_type: 'label_registry_updated' }, id: (homeAssistant as any).eventsSubscribeId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Event ${CYAN}label_registry_updated${db} received id ${CYAN}${(homeAssistant as any).eventsSubscribeId}${db}`);
     expect((homeAssistant as any).fetchTimeout).not.toBeNull();
     expect((homeAssistant as any).fetchQueue.has('config/label_registry/list')).toBeTruthy();
@@ -483,7 +474,7 @@ describe('HomeAssistant', () => {
     vi.clearAllMocks();
     label_registry_response.push({ label_id: 'my_labelid', name: 'My Label' } as HassLabel);
     (homeAssistant as any).onFetchTimeout();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100)); // Wait for the event to be processed
+    await wait(100); // Wait for the event to be processed
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Received 1 labels.`);
     expect(homeAssistant.hassLabels.get('my_labelid')).toBeDefined();
     expect(homeAssistant.hassLabels.get('my_labelid')?.name).toBe('My Label');
@@ -685,14 +676,48 @@ describe('HomeAssistant', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
   });
 
-  it('should fetch data from Home Assistant and fail', async () => {
+  it('should fetch data from Home Assistant and retry a failed request', async () => {
     expect(homeAssistant.connected).toBe(true);
     vi.spyOn(homeAssistant, 'fetch').mockImplementationOnce(async () => {
       return Promise.reject(new Error('Failed to fetch data'));
     });
     await homeAssistant.fetchData();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Fetching initial data from Home Assistant...');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, 'Error fetching initial data: Failed to fetch data');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 1 of 3 failed: Failed to fetch data. Retrying in 1 seconds...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
+    expect(homeAssistant.dataFetched).toBe(true);
+  });
+
+  it('should fetch data from Home Assistant and fail after all the attempts', async () => {
+    expect(homeAssistant.connected).toBe(true);
+    vi.spyOn(homeAssistant, 'fetch')
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      })
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      })
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      });
+    await expect(homeAssistant.fetchData()).rejects.toThrow('Failed to fetch data');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Fetching initial data from Home Assistant...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 1 of 3 failed: Failed to fetch data. Retrying in 1 seconds...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 2 of 3 failed: Failed to fetch data. Retrying in 2 seconds...');
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
+    expect(homeAssistant.dataFetched).toBe(false);
+  });
+
+  it('should fetch data from Home Assistant and fail without retry when not connected', async () => {
+    expect(homeAssistant.connected).toBe(true);
+    vi.spyOn(homeAssistant, 'fetch').mockImplementationOnce(async () => {
+      homeAssistant.connected = false;
+      return Promise.reject(new Error('Failed to fetch data'));
+    });
+    await expect(homeAssistant.fetchData()).rejects.toThrow('Failed to fetch data');
+    homeAssistant.connected = true;
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Fetch type get_config attempt'));
+    expect(homeAssistant.dataFetched).toBe(false);
   });
 
   it('should request async call_service from Home Assistant', async () => {
@@ -711,6 +736,7 @@ describe('HomeAssistant', () => {
   });
 
   it('should close the WebSocket connection to Home Assistant on error', async () => {
+    homeAssistant.dataFetched = true;
     await new Promise<void>((resolve) => {
       homeAssistant.on('socket_closed', () => {
         resolve();
@@ -718,11 +744,14 @@ describe('HomeAssistant', () => {
       client.close(undefined, 'Bye');
     });
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `WebSocket connection closed. Code: 1005 Reason: `);
+    expect(homeAssistant.dataFetched).toBe(false);
     expect((homeAssistant as any).reconnectTimeout).not.toBeUndefined();
+    homeAssistant.dataFetched = true;
     await homeAssistant.close();
     expect((homeAssistant as any).reconnectTimeout).toBeUndefined();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Closing Home Assistant connection...`);
     expect(homeAssistant.connected).toBe(false);
+    expect(homeAssistant.dataFetched).toBe(false);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Home Assistant connection closed`);
     expect(homeAssistant.connected).toBe(false);
     expect(homeAssistant.ws).toBeNull();
@@ -1226,10 +1255,10 @@ describe('HomeAssistant with ssl', () => {
   });
 
   it('should get and set responseTimeout', async () => {
-    homeAssistant.responseTimeout = 10000;
-    expect(homeAssistant.responseTimeout).toBe(10000);
     homeAssistant.responseTimeout = 5000;
     expect(homeAssistant.responseTimeout).toBe(5000);
+    homeAssistant.responseTimeout = 10000; // Restore default timeout
+    expect(homeAssistant.responseTimeout).toBe(10000);
   });
 
   it('should have start pingpong', async () => {
@@ -1335,14 +1364,48 @@ describe('HomeAssistant with ssl', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
   });
 
-  it('should fetch data from Home Assistant and fail', async () => {
+  it('should fetch data from Home Assistant and retry a failed request', async () => {
     expect(homeAssistant.connected).toBe(true);
     vi.spyOn(homeAssistant, 'fetch').mockImplementationOnce(async () => {
       return Promise.reject(new Error('Failed to fetch data'));
     });
     await homeAssistant.fetchData();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Fetching initial data from Home Assistant...');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, 'Error fetching initial data: Failed to fetch data');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 1 of 3 failed: Failed to fetch data. Retrying in 1 seconds...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
+    expect(homeAssistant.dataFetched).toBe(true);
+  });
+
+  it('should fetch data from Home Assistant and fail after all the attempts', async () => {
+    expect(homeAssistant.connected).toBe(true);
+    vi.spyOn(homeAssistant, 'fetch')
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      })
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      })
+      .mockImplementationOnce(async () => {
+        return Promise.reject(new Error('Failed to fetch data'));
+      });
+    await expect(homeAssistant.fetchData()).rejects.toThrow('Failed to fetch data');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Fetching initial data from Home Assistant...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 1 of 3 failed: Failed to fetch data. Retrying in 1 seconds...');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, 'Fetch type get_config attempt 2 of 3 failed: Failed to fetch data. Retrying in 2 seconds...');
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, 'Initial data fetched successfully.');
+    expect(homeAssistant.dataFetched).toBe(false);
+  });
+
+  it('should fetch data from Home Assistant and fail without retry when not connected', async () => {
+    expect(homeAssistant.connected).toBe(true);
+    vi.spyOn(homeAssistant, 'fetch').mockImplementationOnce(async () => {
+      homeAssistant.connected = false;
+      return Promise.reject(new Error('Failed to fetch data'));
+    });
+    await expect(homeAssistant.fetchData()).rejects.toThrow('Failed to fetch data');
+    homeAssistant.connected = true;
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Fetch type get_config attempt'));
+    expect(homeAssistant.dataFetched).toBe(false);
   });
 
   it('should subscribe to Home Assistant', async () => {
@@ -1350,7 +1413,7 @@ describe('HomeAssistant with ssl', () => {
     const subscriptionId = await homeAssistant.subscribe();
     expect(loggerLogSpy).toHaveBeenCalledWith(
       LogLevel.DEBUG,
-      `Subscribing to ${CYAN}all events${db} with id ${CYAN}${subscriptionId}${db} and timeout ${CYAN}${(homeAssistant as any)._responseTimeout}${db} ms ...`,
+      `Subscribing to ${CYAN}all events${db} with id ${CYAN}${subscriptionId}${db} and timeout ${CYAN}${homeAssistant.responseTimeout}${db} ms ...`,
     );
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Subscribed successfully with id ${CYAN}${subscriptionId}${db}`);
   });
@@ -1378,7 +1441,7 @@ describe('HomeAssistant with ssl', () => {
     await expect(homeAssistant.subscribe('noresponse')).rejects.toThrow(
       `Subscribe event noresponse id ${(homeAssistant as any).requestId - 1} did not complete before the timeout`,
     );
-    homeAssistant.responseTimeout = 5000; // Restore default timeout
+    homeAssistant.responseTimeout = 10000; // Restore default timeout
   });
 
   it('should unsubscribe to Home Assistant', async () => {
@@ -1386,7 +1449,7 @@ describe('HomeAssistant with ssl', () => {
     const subscriptionId = await homeAssistant.unsubscribe(123456);
     expect(loggerLogSpy).toHaveBeenCalledWith(
       LogLevel.DEBUG,
-      `Unsubscribing from subscription ${CYAN}123456${db} with id ${CYAN}${(homeAssistant as any).requestId - 1}${db} and timeout ${CYAN}${(homeAssistant as any)._responseTimeout}${db} ms ...`,
+      `Unsubscribing from subscription ${CYAN}123456${db} with id ${CYAN}${(homeAssistant as any).requestId - 1}${db} and timeout ${CYAN}${homeAssistant.responseTimeout}${db} ms ...`,
     );
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `Unsubscribed successfully with id ${CYAN}${(homeAssistant as any).requestId - 1}${db}`);
   });
@@ -1412,7 +1475,7 @@ describe('HomeAssistant with ssl', () => {
     expect(homeAssistant.connected).toBe(true);
     homeAssistant.responseTimeout = 1; // Set a short timeout for testing
     await expect(homeAssistant.unsubscribe(-3)).rejects.toThrow(`Unsubscribe subscription -3 id ${(homeAssistant as any).requestId - 1} did not complete before the timeout`);
-    homeAssistant.responseTimeout = 5000; // Restore default timeout
+    homeAssistant.responseTimeout = 10000; // Restore default timeout
   });
 
   it('should close with Home Assistant with ssl', async () => {

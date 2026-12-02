@@ -92,17 +92,8 @@ import {
 import type { ClusterId } from 'matterbridge/matter/types';
 import { isValidArray, isValidBoolean, isValidNumber, isValidString } from 'matterbridge/utils';
 
-import {
-  ColorMode,
-  CoverEntityFeature,
-  type HassState,
-  type HassStateFanAttributes,
-  HomeAssistant,
-  HVACAction,
-  HVACMode,
-  UnitOfTemperature,
-  VacuumEntityFeature,
-} from './homeAssistant.js';
+import { ColorMode, CoverEntityFeature, type HassState, type HassStateFanAttributes, HVACAction, HVACMode, UnitOfTemperature, VacuumEntityFeature } from './haTypes.js';
+import { HomeAssistant } from './homeAssistant.js';
 
 /**
  * Returns the names of enabled bit-flag features for any numeric enum.

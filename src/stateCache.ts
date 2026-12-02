@@ -24,7 +24,7 @@
 import { AnsiLogger, TimestampFormat } from 'matterbridge/logger';
 import type { NodeStorage } from 'matterbridge/storage';
 
-import type { EntityId, HassState } from './homeAssistant.js';
+import type { EntityId, HassState } from './haTypes.js';
 
 const CACHE_KEY = 'stateCache';
 

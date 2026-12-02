@@ -61,6 +61,7 @@ import {
   miredsToKelvin,
 } from './converters.js';
 import { addEventEntity } from './event.entity.js';
+import type { DeviceId, EntityId, HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState, HomeAssistantPrimitive } from './haTypes.js';
 import { addHelperEntity } from './helper.entity.js';
 import {
   getDomain,
@@ -78,19 +79,7 @@ import {
   satisfiesLabelFilter,
   utf8ByteLength,
 } from './helpers.js';
-import {
-  type DeviceId,
-  type EntityId,
-  type HassArea,
-  type HassConfig,
-  type HassDevice,
-  type HassEntity,
-  type HassLabel,
-  type HassServices,
-  type HassState,
-  HomeAssistant,
-  type HomeAssistantPrimitive,
-} from './homeAssistant.js';
+import { HomeAssistant } from './homeAssistant.js';
 import { MutableDevice } from './mutableDevice.js';
 import { savePayload } from './payload.js';
 import { writeReport } from './report.js';
@@ -413,9 +402,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
     const check = (): boolean => {
       this.log.debug(
-        `Checking Home Assistant connection: connected ${CYAN}${this.ha.connected}${db} config ${CYAN}${this.ha.hassConfig !== null}${db} services ${CYAN}${this.ha.hassServices !== null}${db} subscription ${CYAN}${this.haSubscriptionId !== null}${db}`,
+        `Checking Home Assistant connection: connected ${CYAN}${this.ha.connected}${db} config ${CYAN}${this.ha.hassConfig !== null}${db} services ${CYAN}${this.ha.hassServices !== null}${db} data ${CYAN}${this.ha.dataFetched}${db} subscription ${CYAN}${this.haSubscriptionId !== null}${db}`,
       );
-      return this.ha.connected && this.ha.hassConfig !== null && this.ha.hassServices !== null && this.haSubscriptionId !== null;
+      return this.ha.connected && this.ha.hassConfig !== null && this.ha.hassServices !== null && this.ha.dataFetched && this.haSubscriptionId !== null;
     };
     await waiter('Home Assistant connected', check, true, 110000, 1000); // Wait for 110 seconds with 1 second interval and throw error if not connected
 

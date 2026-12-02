@@ -43,7 +43,6 @@ import {
   roundTo,
   temp,
 } from './converters.js';
-import { entityHasLabel, getDomain, getEntityName } from './helpers.js';
 import {
   ClimateEntityFeature,
   ColorMode,
@@ -55,7 +54,6 @@ import {
   FanEntityFeature,
   type HassEntity,
   type HassState,
-  HomeAssistant,
   HVACMode,
   LightEntityFeature,
   MediaPlayerEntityFeature,
@@ -63,7 +61,9 @@ import {
   UnitOfTemperature,
   VacuumEntityFeature,
   ValveEntityFeature,
-} from './homeAssistant.js';
+} from './haTypes.js';
+import { entityHasLabel, getDomain, getEntityName } from './helpers.js';
+import { HomeAssistant } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 import type { MutableDevice } from './mutableDevice.js';
 

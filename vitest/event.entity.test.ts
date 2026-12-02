@@ -11,7 +11,7 @@ import { CYAN, db } from 'matterbridge/logger';
 import { Switch } from 'matterbridge/matter/clusters';
 
 import { addEventEntity } from '../src/event.entity.js';
-import { EventDeviceClass } from '../src/homeAssistant.js';
+import { EventDeviceClass } from '../src/haTypes.js';
 import type { MutableDevice } from '../src/mutableDevice.js';
 
 function createMockMutableDevice(): MutableDevice & {

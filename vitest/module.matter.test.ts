@@ -100,10 +100,10 @@ import {
   type HassLabel,
   type HassServices,
   type HassState,
-  HomeAssistant,
   HVACAction,
   VacuumEntityFeature,
-} from '../src/homeAssistant.js';
+} from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
@@ -289,6 +289,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.connected = true; // Simulate a connected Home Assistant instance
     haPlatform.ha.hassConfig = {} as HassConfig; // Simulate a Home Assistant configuration
     haPlatform.ha.hassServices = {}; // Simulate a Home Assistant services
+    haPlatform.ha.dataFetched = true;
 
     await haPlatform.onStart('Test reason');
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
@@ -334,7 +335,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(airQualitySensorEntityState.entity_id, airQualitySensorEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -392,7 +393,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(airQualitySensorEnumEntityState.entity_id, airQualitySensorEnumEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -478,7 +479,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.airQualityRegex = new RegExp('sensor.air_quality_sensor_enum');
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -648,7 +649,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(electricalSensorEnergyEntityState.entity_id, electricalSensorEnergyEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -786,7 +787,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -803,7 +804,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${batteryAlertEntityState.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(PowerSource.id, 'batChargeLevel', PowerSource.BatChargeLevel.Ok, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(PowerSource.id, 'batPercentRemaining', 100, expect.anything());
@@ -1133,7 +1134,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -1167,7 +1168,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${switch1State.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledTimes(2);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
@@ -1245,7 +1246,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(switchState.entity_id, switchState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -1321,7 +1322,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(valveState.entity_id, valveState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -1335,7 +1336,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${valveEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(ValveConfigurationAndControl.id, 'currentState', ValveConfigurationAndControl.ValveState.Open, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(ValveConfigurationAndControl.id, 'currentLevel', 50, expect.anything());
@@ -1785,7 +1786,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -1811,7 +1812,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${vacuumEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(RvcRunMode.id, 'currentMode', 1, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(RvcOperationalState.id, 'operationalState', RvcOperationalState.OperationalState.Docked, expect.anything());
@@ -1978,7 +1979,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.config.postfix = '#10';
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2001,7 +2002,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 500)); // Wait for async updateHandler operations to complete
+    // await wait(500); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(LevelControl.id, 'currentLevel', 100, expect.anything());
@@ -2081,7 +2082,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(lightDeviceEntityState.entity_id, lightDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2095,7 +2096,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 500)); // Wait for async updateHandler operations to complete
+    // await wait(500); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(LevelControl.id, 'currentLevel', 100, expect.anything());
@@ -2148,7 +2149,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2180,7 +2181,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${fanEntity.entity_id}${db}...`);
     expect(setAttributeSpy).not.toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.Auto, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.High, expect.anything());
@@ -2188,7 +2189,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(fanDevice.id, fanEntity.entity_id, fanState, { ...fanState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.Off, expect.anything());
     expect(device.getAttribute(FanControl.id, 'fanMode')).toBe(FanControl.FanMode.Off);
 
@@ -2258,7 +2259,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2301,7 +2302,7 @@ describe('Matterbridge ' + NAME, () => {
     vi.clearAllMocks();
     console.warn(`Configuring state of entity ${CYAN}${fanEntity.entity_id}${db}...`);
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${fanEntity.entity_id}${db}...`);
     expect(setAttributeSpy).not.toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.Auto, expect.anything());
     expect(setAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.High, expect.anything());
@@ -2312,7 +2313,7 @@ describe('Matterbridge ' + NAME, () => {
     vi.clearAllMocks();
     console.warn(`Updating state of entity ${CYAN}${fanEntity.entity_id}${db}...`);
     await haPlatform.updateHandler(fanDevice.id, fanEntity.entity_id, fanState, { ...fanState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'fanMode', FanControl.FanMode.Off, expect.anything());
     expect(device.getAttribute(FanControl.id, 'fanMode')).toBe(FanControl.FanMode.Off);
 
@@ -2417,7 +2418,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(climateDeviceEntityState.entity_id, climateDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2617,7 +2618,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(contactDeviceEntityState.entity_id, contactDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2632,7 +2633,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${contactDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(BooleanState.id, 'stateValue', false, expect.anything());
 
@@ -2683,7 +2684,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(contactDeviceEntityState.entity_id, contactDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2698,7 +2699,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${contactDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(BooleanState.id, 'stateValue', false, expect.anything());
 
@@ -2749,7 +2750,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(leakDeviceEntityState.entity_id, leakDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2764,7 +2765,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${leakDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(BooleanState.id, 'stateValue', false, expect.anything()); // Water Leak Detector: true = leak, false = no leak
 
@@ -2818,7 +2819,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(presenceState.entity_id, presenceState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2833,7 +2834,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${presenceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OccupancySensing.id, 'occupancy', { occupied: false }, expect.anything());
 
@@ -2884,7 +2885,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(smokeDeviceEntityState.entity_id, smokeDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2903,7 +2904,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${smokeDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
 
@@ -2957,7 +2958,7 @@ describe('Matterbridge ' + NAME, () => {
     haPlatform.ha.hassStates.set(coDeviceEntityState.entity_id, coDeviceEntityState);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -2973,7 +2974,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${coDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
 
@@ -3014,7 +3015,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3030,7 +3031,7 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${contactEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(BooleanState.id, 'stateValue', false, expect.anything());
 
@@ -3073,7 +3074,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3088,14 +3089,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${temperatureEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(TemperatureMeasurement.id, 'measuredValue', 2260, expect.anything());
     expect(device.getAttribute(TemperatureMeasurement.id, 'measuredValue')).toBe(2260);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(temperatureEntity.entity_id, temperatureState.entity_id, temperatureState, { ...temperatureState, state: '21.2' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(TemperatureMeasurement.id, 'measuredValue', 2120, expect.anything());
     expect(device.getAttribute(TemperatureMeasurement.id, 'measuredValue')).toBe(2120);
 
@@ -3130,7 +3131,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3145,14 +3146,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${aqiEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(AirQuality.id, 'airQuality', AirQuality.AirQualityEnum.Fair, expect.anything());
     expect(device.getAttribute(AirQuality.id, 'airQuality')).toBe(AirQuality.AirQualityEnum.Fair);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(aqiEntity.entity_id, aqiEntity.entity_id, aqiState, { ...aqiState, state: 'poor' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(AirQuality.id, 'airQuality', AirQuality.AirQualityEnum.Poor, expect.anything());
     expect(device.getAttribute(AirQuality.id, 'airQuality')).toBe(AirQuality.AirQualityEnum.Poor);
 
@@ -3189,7 +3190,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3207,14 +3208,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${switchEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(switchEntity.entity_id, switchState.entity_id, switchState, { ...switchState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
 
@@ -3263,7 +3264,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3281,14 +3282,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(lightEntity.entity_id, lightState.entity_id, lightState, { ...lightState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
 
@@ -3339,7 +3340,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3358,14 +3359,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(lightEntity.entity_id, lightState.entity_id, lightState, { ...lightState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
     expect(device.getAttribute(LevelControl.id, 'currentLevel')).toBe(254);
@@ -3627,7 +3628,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3647,14 +3648,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(lightEntity.entity_id, lightState.entity_id, lightState, { ...lightState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
     expect(device.getAttribute(LevelControl.id, 'currentLevel')).toBe(254);
@@ -3747,7 +3748,7 @@ describe('Matterbridge ' + NAME, () => {
     // setDebug(true);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(1);
     expect(haPlatform.matterbridgeDevices.size).toBe(1);
@@ -3768,14 +3769,14 @@ describe('Matterbridge ' + NAME, () => {
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${lightEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', true, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
 
     vi.clearAllMocks();
     await haPlatform.updateHandler(lightEntity.entity_id, lightState.entity_id, lightState, { ...lightState, state: 'off' });
-    // await new Promise((resolve) => setTimeout(resolve, 50)); // Wait for async updateHandler operations to complete
+    // await wait(50); // Wait for async updateHandler operations to complete
     expect(setAttributeSpy).toHaveBeenCalledWith(OnOff.id, 'onOff', false, expect.anything());
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
 
@@ -4534,7 +4535,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // setDebug(true);
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async operations to complete
+    // await wait(100); // Wait for async operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Starting platform ${mockConfig.name} with reason: Test reason...`);
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(0);
     expect(haPlatform.matterbridgeDevices.size).toBe(0);
