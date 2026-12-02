@@ -38,6 +38,7 @@ import {
   fan,
   humiditySensor,
   lightSensor,
+  type MatterbridgeEndpoint,
   modeSelect,
   occupancySensor,
   onOffLight,
@@ -463,6 +464,59 @@ function getSelectOptionFromMode(request: Record<string, unknown>, state: HassSt
 }
 
 /**
+ * Determines whether a LevelControl or ColorControl command executes while the endpoint is off,
+ * mirroring Matterbridge's LevelControlServer and ColorControlServer executeIfOff evaluation.
+ *
+ * @remarks
+ * Matter 1.6.1 Application Cluster Specification § 1.6.6.9 (Level Control Options Attribute) and § 3.2.7.11 (Color Control Options Attribute):
+ * "Command execution SHALL NOT continue beyond the Options processing if all of these criteria are true:
+ * - The On/Off cluster exists on the same endpoint as this cluster.
+ * - The OnOff attribute of the On/Off cluster, on this endpoint, is FALSE.
+ * - The value of the ExecuteIfOff bit is 0."
+ *
+ * @param {Partial<Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>>} request - The command request containing optionsMask and optionsOverride.
+ * @param {MatterbridgeEndpoint} endpoint - The Matterbridge endpoint to check the OnOff and LevelControl/ColorControl cluster states on.
+ * @param {typeof LevelControl | typeof ColorControl} cluster - The cluster whose options.executeIfOff attribute is checked.
+ * @returns {boolean} True if the command executes, false if it is skipped because the endpoint is off.
+ */
+export function executesIfOff(
+  request: Partial<Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>>,
+  endpoint: MatterbridgeEndpoint,
+  cluster: typeof LevelControl | typeof ColorControl,
+): boolean {
+  const executeIfOff = request.optionsMask?.executeIfOff
+    ? request.optionsOverride?.executeIfOff
+    : endpoint.hasClusterServer(cluster)
+      ? endpoint.getAttribute(cluster, 'options')?.executeIfOff
+      : undefined;
+  return !!executeIfOff || !endpoint.hasClusterServer(OnOff) || endpoint.getAttribute(OnOff, 'onOff') !== false;
+}
+
+/**
+ * Converts a LevelControl.step request to Home Assistant light.turn_on service attributes.
+ *
+ * @remarks
+ * Matter 1.6.1 Application Cluster Specification § 1.6.4.1.2 & § 1.6.7.3.4:
+ * Plain Step SHALL NOT affect OnOff and clamps CurrentLevel at minLevel. Because Home Assistant's
+ * negative brightness_step turns a light off when brightness reaches 0, clamp downward steps that
+ * reach minLevel to the bounded absolute brightness instead.
+ *
+ * @param {Record<string, any>} request - The LevelControl.StepRequest payload.
+ * @param {MatterbridgeEndpoint} [endpoint] - The Matterbridge endpoint to read minLevel and currentLevel from.
+ * @returns {{ brightness: number } | { brightness_step: number }} The Home Assistant service attributes.
+ */
+function convertLevelControlStep(request: Record<string, any>, endpoint?: MatterbridgeEndpoint): { brightness: number } | { brightness_step: number } {
+  if (request.stepMode === LevelControl.StepMode.Down && endpoint) {
+    const minLevel = endpoint.getAttribute(LevelControl, 'minLevel') ?? 1;
+    const currentLevel = endpoint.getAttribute(LevelControl, 'currentLevel') ?? minLevel;
+    if (currentLevel - request.stepSize <= minLevel) {
+      return { brightness: Math.max(1, Math.round((minLevel / 254) * 255)) };
+    }
+  }
+  return { brightness_step: (request.stepMode === LevelControl.StepMode.Down ? -1 : 1) * Math.min(255, Math.round((request.stepSize / 254) * 255)) };
+}
+
+/**
  * Update Home Assistant state to Matterbridge device states
  *
  * @remarks
@@ -686,7 +740,7 @@ export const hassDomainEventConverter: { hassEventType: string; matterbridgeEven
 
 /** Convert Home Assistant domains services to Matterbridge commands for device types */
 // oxfmt-ignore
-export const hassCommandConverter: { command: CommandHandlers; domain: string; service: string | ((request: Record<string, any>, attributes: Record<string, any>, state?: HassState) => string | undefined); converter?: (request: Record<string, any>, attributes: Record<string, any>, state?: HassState) => any }[] = [
+export const hassCommandConverter: { command: CommandHandlers; domain: string; service: string | ((request: Record<string, any>, endpoint: MatterbridgeEndpoint | undefined, attributes: Record<string, any>, state?: HassState) => string | undefined); converter?: (request: Record<string, any>, endpoint: MatterbridgeEndpoint | undefined, attributes: Record<string, any>, state?: HassState) => any }[] = [
     { command: 'on',                      domain: 'switch', service: 'turn_on' },
     { command: 'off',                     domain: 'switch', service: 'turn_off' },
     { command: 'toggle',                  domain: 'switch', service: 'toggle' },
@@ -696,10 +750,12 @@ export const hassCommandConverter: { command: CommandHandlers; domain: string; s
     { command: 'toggle',                  domain: 'light', service: 'toggle' },
     { command: 'moveToLevel',             domain: 'light', service: 'turn_on', converter: (request): { brightness: number } => { return { brightness: Math.round(request.level / 254 * 255) } } },
     { command: 'moveToLevelWithOnOff',    domain: 'light', service: 'turn_on', converter: (request): { brightness: number } => { return { brightness: Math.round(request.level / 254 * 255) } } },
-    { command: 'moveToColorTemperature',  domain: 'light', service: 'turn_on', converter: (request, attributes, state): { color_temp_kelvin: number } => { return { color_temp_kelvin: state?.attributes?.min_color_temp_kelvin && state.attributes.max_color_temp_kelvin ? clamp(miredsToKelvin(request.colorTemperatureMireds, 'floor'), state.attributes.min_color_temp_kelvin, state.attributes.max_color_temp_kelvin) : miredsToKelvin(request.colorTemperatureMireds, 'floor') } } },
+    { command: 'LevelControl.step',          domain: 'light', service: 'turn_on', converter: (request, endpoint): { brightness: number } | { brightness_step: number } => { return convertLevelControlStep(request, endpoint) } },
+    { command: 'LevelControl.stepWithOnOff', domain: 'light', service: 'turn_on', converter: (request): { brightness_step: number } => { return { brightness_step: (request.stepMode === LevelControl.StepMode.Down ? -1 : 1) * Math.min(255, Math.round(request.stepSize / 254 * 255)) } } },
+    { command: 'moveToColorTemperature',  domain: 'light', service: 'turn_on', converter: (request, _endpoint, attributes, state): { color_temp_kelvin: number } => { return { color_temp_kelvin: state?.attributes?.min_color_temp_kelvin && state.attributes.max_color_temp_kelvin ? clamp(miredsToKelvin(request.colorTemperatureMireds, 'floor'), state.attributes.min_color_temp_kelvin, state.attributes.max_color_temp_kelvin) : miredsToKelvin(request.colorTemperatureMireds, 'floor') } } },
     { command: 'moveToColor',             domain: 'light', service: 'turn_on', converter: (request): { xy_color: [number, number] } => { return { xy_color: convertMatterXYToHA(request.colorX, request.colorY) } } },
-    { command: 'moveToHue',               domain: 'light', service: 'turn_on', converter: (request, attributes): { hs_color: [number, number] } => { return { hs_color: [Math.round(request.hue / 254 * 360), Math.round(attributes.currentSaturation.value / 254 * 100)] } } },
-    { command: 'moveToSaturation',        domain: 'light', service: 'turn_on', converter: (request, attributes): { hs_color: [number, number] } => { return { hs_color: [Math.round(attributes.currentHue.value / 254 * 360), Math.round(request.saturation / 254 * 100)] } } },
+    { command: 'moveToHue',               domain: 'light', service: 'turn_on', converter: (request, _endpoint, attributes): { hs_color: [number, number] } => { return { hs_color: [Math.round(request.hue / 254 * 360), Math.round(attributes.currentSaturation.value / 254 * 100)] } } },
+    { command: 'moveToSaturation',        domain: 'light', service: 'turn_on', converter: (request, _endpoint, attributes): { hs_color: [number, number] } => { return { hs_color: [Math.round(attributes.currentHue.value / 254 * 360), Math.round(request.saturation / 254 * 100)] } } },
     { command: 'moveToHueAndSaturation',  domain: 'light', service: 'turn_on', converter: (request): { hs_color: [number, number] } => { return { hs_color: [Math.round(request.hue / 254 * 360), Math.round(request.saturation / 254 * 100)] } } },
 
     { command: 'lockDoor',                domain: 'lock', service: 'lock' },
@@ -716,14 +772,14 @@ export const hassCommandConverter: { command: CommandHandlers; domain: string; s
 
     { command: 'pause',                   domain: 'vacuum', service: 'pause' },
     { command: 'resume',                  domain: 'vacuum', service: 'start' },
-    { command: 'goHome',                  domain: 'vacuum', service: (_request, _attributes, state) => supportsEntityFeature(state, VacuumEntityFeature.RETURN_HOME) ? 'return_to_base' : undefined },
-    { command: 'changeToMode',            domain: 'vacuum', service: (request, attributes, state) => request.newMode === attributes.currentMode ? undefined : request.newMode === 1 ? getVacuumIdleService(state) : request.newMode === 2 ? 'start' : undefined },
+    { command: 'goHome',                  domain: 'vacuum', service: (_request, _endpoint, _attributes, state) => supportsEntityFeature(state, VacuumEntityFeature.RETURN_HOME) ? 'return_to_base' : undefined },
+    { command: 'changeToMode',            domain: 'vacuum', service: (request, _endpoint, attributes, state) => request.newMode === attributes.currentMode ? undefined : request.newMode === 1 ? getVacuumIdleService(state) : request.newMode === 2 ? 'start' : undefined },
 
     { command: 'on',                      domain: 'remote', service: 'turn_on' },
     { command: 'off',                     domain: 'remote', service: 'turn_off' },
 
-    { command: 'changeToMode',            domain: 'input_select', service: 'select_option', converter: (request, attributes, state): { option: string } | undefined => { return getSelectOptionFromMode(request, state) } },
-    { command: 'changeToMode',            domain: 'select', service: 'select_option', converter: (request, attributes, state): { option: string } | undefined => { return getSelectOptionFromMode(request, state) }  },
+    { command: 'changeToMode',            domain: 'input_select', service: 'select_option', converter: (request, _endpoint, attributes, state): { option: string } | undefined => { return getSelectOptionFromMode(request, state) } },
+    { command: 'changeToMode',            domain: 'select', service: 'select_option', converter: (request, _endpoint, attributes, state): { option: string } | undefined => { return getSelectOptionFromMode(request, state) }  },
 
     { command: 'on',                      domain: 'media_player', service: 'turn_on' },
     { command: 'off',                     domain: 'media_player', service: 'turn_off' },

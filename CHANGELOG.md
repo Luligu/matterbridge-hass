@@ -28,6 +28,12 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [1.7.2] - Dev branch
 
+### Added
+
+- [light]: Forward Matter `Step` and `StepWithOnOff` commands to Home Assistant lights for relative dimming. A plain `Step` leaves an off light off. Thanks alhazmy13 (https://github.com/Luligu/matterbridge-hass/pull/276).
+- [light]: Turn off the light when `StepWithOnOff` steps down to `MinLevel`, and turn on an off light at the calculated brightness when the target is above `MinLevel`.
+- [light]: Apply brightness and color updates received while the light was off on the next turn-on only when the command's effective `ExecuteIfOff` setting allowed the update.
+
 ### Changed
 
 - [homeAssistant]: Double the default response timeout from 5 to 10 seconds.

@@ -3277,7 +3277,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
 
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ light device ${CYAN}OnOffLight${db} cluster ${CYAN}OnOff${db}`);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(10);
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(12);
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(0);
 
     vi.clearAllMocks();
@@ -3354,7 +3354,7 @@ describe('Matterbridge ' + NAME, () => {
 
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ light device ${CYAN}OnOffLight${db} cluster ${CYAN}OnOff${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}DimmableLight${db} cluster ${CYAN}LevelControl${db}`);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(10);
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(12);
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(0);
 
     vi.clearAllMocks();
@@ -3450,6 +3450,145 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('received while the light is off => turn on the light with attributes'));
     expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness: 100 });
 
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'onOff', 'off');
+    expect(device.getAttribute(OnOff.id, 'onOff')).toBe(false);
+
+    // Plain step must be ignored while the light is off (it must not turn the light on)
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'step', {
+      stepMode: LevelControl.StepMode.Up,
+      stepSize: 20,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: true, coupleColorTempToLevel: false },
+    });
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('received while the light is off => skipping it'));
+    expect(callServiceSpy).not.toHaveBeenCalled();
+
+    // Plain step with executeIfOff=false must be skipped without queuing an off update
+    vi.clearAllMocks();
+    haPlatform.offUpdatedEntities.delete(lightEntity.entity_id);
+    await haPlatform.commandHandler(
+      {
+        request: {
+          stepMode: LevelControl.StepMode.Up,
+          stepSize: 20,
+          transitionTime: 0,
+          optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
+          optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+        },
+        cluster: 'levelControl',
+        attributes: {},
+        endpoint: device,
+      },
+      lightEntity.entity_id,
+      'LevelControl.step',
+    );
+    expect(haPlatform.offUpdatedEntities.has(lightEntity.entity_id)).toBe(false);
+    expect(callServiceSpy).not.toHaveBeenCalled();
+
+    // stepWithOnOff is not ignored while the light is off: it is forwarded to Home Assistant
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+      stepMode: LevelControl.StepMode.Up,
+      stepSize: 20,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('received while the light is off => skipping it'));
+    expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness: 141 });
+
+    // stepWithOnOff while the light is on forwards relative brightness_step
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+      stepMode: LevelControl.StepMode.Up,
+      stepSize: 20,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness_step: 20 });
+
+    // stepWithOnOff stepping down to minLevel turns off the light
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+      stepMode: LevelControl.StepMode.Down,
+      stepSize: 254,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_off', lightEntity.entity_id);
+
+    // stepWithOnOff with missing currentLevel/maxLevel attributes falls back to minLevel and 254
+    vi.clearAllMocks();
+    const fallbackEndpoint = {
+      maybeNumber: device.maybeNumber,
+      log: device.log,
+      getAttribute: (cluster: unknown): unknown => (cluster === OnOff ? true : null),
+    } as any;
+    await haPlatform.commandHandler(
+      {
+        request: {
+          stepMode: LevelControl.StepMode.Up,
+          stepSize: 20,
+          transitionTime: 0,
+          optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+          optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+        },
+        cluster: 'levelControl',
+        attributes: {},
+        endpoint: fallbackEndpoint,
+      },
+      lightEntity.entity_id,
+      'LevelControl.stepWithOnOff',
+    );
+    expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness_step: 20 });
+
+    // Zero-size step commands must not call Home Assistant or queue off updates
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'step', {
+      stepMode: LevelControl.StepMode.Up,
+      stepSize: 0,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: true, coupleColorTempToLevel: false },
+    });
+    expect(callServiceSpy).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+      stepMode: LevelControl.StepMode.Down,
+      stepSize: 0,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(callServiceSpy).not.toHaveBeenCalled();
+
+    // Plain step down past minLevel while on must clamp to bounded brightness (1) and keep the light on
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'moveToLevelWithOnOff', {
+      level: 10,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'levelControl', 'step', {
+      stepMode: LevelControl.StepMode.Down,
+      stepSize: 20,
+      transitionTime: 0,
+      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+    });
+    expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness: 1 });
+    expect(device.getAttribute(OnOff.id, 'onOff')).toBe(true);
+    expect(device.getAttribute(LevelControl.id, 'currentLevel')).toBe(1);
+
     // setDebug(false);
 
     // Clean the test environment
@@ -3504,7 +3643,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ light device ${CYAN}OnOffLight${db} cluster ${CYAN}OnOff${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}DimmableLight${db} cluster ${CYAN}LevelControl${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}ColorTemperatureLight${db} cluster ${CYAN}ColorControl${db}`);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(10);
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(12);
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(0);
 
     vi.clearAllMocks();
@@ -3625,7 +3764,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}DimmableLight${db} cluster ${CYAN}LevelControl${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}ColorTemperatureLight${db} cluster ${CYAN}ColorControl${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}ExtendedColorLight${db} cluster ${CYAN}ColorControl${db}`);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(10);
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(12);
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(0);
 
     vi.clearAllMocks();
@@ -3772,7 +3911,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}DimmableLight${db} cluster ${CYAN}LevelControl${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}ColorTemperatureLight${db} cluster ${CYAN}ColorControl${db}`);
     expect(loggerDebugSpy).toHaveBeenCalledWith(`+ attribute device ${CYAN}ExtendedColorLight${db} cluster ${CYAN}ColorControl${db}`);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(10);
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(12);
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(0);
 
     vi.clearAllMocks();
@@ -4491,7 +4630,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(entities.length);
     expect(haPlatform.matterbridgeDevices.size).toBe(entities.length);
     expect(aggregator.parts.size).toBe(entities.length);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(41); // switch(3) + lightOnOff(10) + lightDimmer(10) + lightCt(10) + lock(2) + valve(2) + vacuum(4) + fan(0) + climate(0)
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(47); // switch(3) + lightOnOff(12) + lightDimmer(12) + lightCt(12) + lock(2) + valve(2) + vacuum(4) + fan(0) + climate(0)
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(13); // fan(2) + fanComplete(4) + climateHeatCool(3) + climateHeat(2) + climateCool(2)
 
     for (const device of haPlatform.matterbridgeDevices.values()) {
@@ -4682,7 +4821,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(mockMatterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(entities.length);
     expect(haPlatform.matterbridgeDevices.size).toBe(entities.length);
     expect(aggregator.parts.size).toBe(entities.length);
-    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(41); // switch(3) + lightOnOff(10) + lightDimmer(10) + lightCt(10) + lock(2) + valve(2) + vacuum(4) + fan(0) + climate(0)
+    expect(addCommandHandlerSpy).toHaveBeenCalledTimes(47); // switch(3) + lightOnOff(12) + lightDimmer(12) + lightCt(12) + lock(2) + valve(2) + vacuum(4) + fan(0) + climate(0)
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(13); // fan(2) + fanComplete(4) + climateHeatCool(3) + climateHeat(2) + climateCool(2)
 
     for (const device of haPlatform.matterbridgeDevices.values()) {
