@@ -156,6 +156,7 @@ const callServiceSpy = vi
 
 const setAttributeSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'setAttribute');
 const updateAttributeSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'updateAttribute');
+const triggerEventSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'triggerEvent');
 const subscribeAttributeSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'subscribeAttribute');
 const addCommandHandlerSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'addCommandHandler');
 
@@ -2907,14 +2908,167 @@ describe('Matterbridge ' + NAME, () => {
     // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${smokeDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    const offState = smokeDeviceEntityState; // 'on' for smoke, 'off' for no smoke
+    const onState = { ...smokeDeviceEntityState, state: 'on' };
+
+    // Startup sync (old_state === new_state like in onConfigure): expressedState follows the state without any event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, onState);
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.SmokeAlarm, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, smokeDeviceEntityState, { ...smokeDeviceEntityState, state: 'on' }); // 'on' for smoke, 'off' for no smoke
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, offState);
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    // Transition off => on: smokeState Critical, expressedState SmokeAlarm and SmokeAlarm event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, onState);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.SmokeAlarm, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'smokeAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, expect.anything());
+    await expect(triggerEventSpy.mock.results[0].value).resolves.toBe(true); // The event has been emitted on the active endpoint
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Triggering SmokeCoAlarm event ${CYAN}smokeAlarm${db} for entity ${CYAN}${smokeDeviceEntity.entity_id}${db}`);
+
+    // Attribute only update on => on: no expressedState change and no event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, {
+      ...onState,
+      attributes: { ...onState.attributes, friendly_name: 'Smoke Sensor Renamed' },
+    });
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    // Transition on => unknown: skipped, no smokeState or expressedState change and no event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, { ...smokeDeviceEntityState, state: 'unknown' });
+    expect(setAttributeSpy).not.toHaveBeenCalled();
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(loggerDebugSpy).toHaveBeenCalledWith(
+      `Update binary_sensor ${CYAN}binary_sensor${db}:${CYAN}smoke${db} state ${CYAN}unknown${db} skipped for entity ${smokeDeviceEntity.entity_id}`,
+    );
+
+    // Transition unknown => on: the alarm was already expressed, no new event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, { ...smokeDeviceEntityState, state: 'unknown' }, onState);
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    // Transition on => off: smokeState Normal, expressedState Normal and AllClear event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, offState);
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'allClear', undefined, expect.anything());
+    await expect(triggerEventSpy.mock.results[0].value).resolves.toBe(true); // The event has been emitted on the active endpoint
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Triggering SmokeCoAlarm event ${CYAN}allClear${db} for entity ${CYAN}${smokeDeviceEntity.entity_id}${db}`);
+
+    // Transition off => unavailable => off: no expressedState change and no event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, { ...smokeDeviceEntityState, state: 'unavailable' });
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, { ...smokeDeviceEntityState, state: 'unavailable' }, offState);
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+
+    // Transition on => unknown => off: the unknown state is skipped, then expressedState Normal and AllClear event
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, onState);
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, { ...smokeDeviceEntityState, state: 'unknown' });
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, { ...smokeDeviceEntityState, state: 'unknown' }, offState);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'allClear', undefined, expect.anything());
+
+    // Transition off => unavailable => on: expressedState SmokeAlarm and SmokeAlarm event when the device is reachable again
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, { ...smokeDeviceEntityState, state: 'unavailable' });
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, { ...smokeDeviceEntityState, state: 'unavailable' }, onState);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'smokeAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, expect.anything());
+
+    // Back to off with AllClear event, then simulate a running self-test (testInProgress true and expressedState Testing)
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, offState);
+    await device.setAttribute(SmokeCoAlarm.id, 'testInProgress', true);
+    await device.setAttribute(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.Testing);
+
+    // Update off => off during the self-test: expressedState stays Testing and no event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, offState);
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Testing);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    // Transition off => on during the self-test: the alarm overrides the self-test
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, onState);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'smokeAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, expect.anything());
+
+    // Clean the test environment
+    await cleanup();
+  });
+
+  it('should initialize the SmokeCoAlarm expressedState from the startup state without events', async () => {
+    vi.clearAllMocks();
+    const smokeOnEntity = {
+      area_id: null,
+      device_id: null,
+      entity_category: null,
+      disabled_by: null,
+      entity_id: 'binary_sensor.smoke_on',
+      has_entity_name: true,
+      id: '0b25a337cb83edefb1d310450ad2b0ad',
+      labels: [],
+      name: null,
+      original_name: 'Smoke On',
+    } as unknown as HassEntity;
+    const smokeOnState = { entity_id: smokeOnEntity.entity_id, state: 'on', attributes: { device_class: 'smoke', friendly_name: 'Smoke On' } } as unknown as HassState;
+
+    const coOnEntity = { ...smokeOnEntity, entity_id: 'binary_sensor.co_on', id: '5625a337cb83edefb1d310450ad2b0ad', original_name: 'CO On' } as unknown as HassEntity;
+    const coOnState = { entity_id: coOnEntity.entity_id, state: 'on', attributes: { device_class: 'carbon_monoxide', friendly_name: 'CO On' } } as unknown as HassState;
+
+    haPlatform.ha.hassEntities.set(smokeOnEntity.entity_id, smokeOnEntity);
+    haPlatform.ha.hassStates.set(smokeOnState.entity_id, smokeOnState);
+    haPlatform.ha.hassEntities.set(coOnEntity.entity_id, coOnEntity);
+    haPlatform.ha.hassStates.set(coOnState.entity_id, coOnState);
+
+    await haPlatform.onStart('Test reason');
+    expect(haPlatform.matterbridgeDevices.size).toBe(2);
+    const smokeOnDevice = haPlatform.matterbridgeDevices.get(smokeOnEntity.entity_id) as MatterbridgeEndpoint;
+    const coOnDevice = haPlatform.matterbridgeDevices.get(coOnEntity.entity_id) as MatterbridgeEndpoint;
+    expect(smokeOnDevice.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+    expect(smokeOnDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(coOnDevice.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+    expect(coOnDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, smokeDeviceEntityState, { ...smokeDeviceEntityState, state: 'off' }); // 'on' for smoke, 'off' for no smoke
-    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    await haPlatform.onConfigure();
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+    expect(smokeOnDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+    expect(coOnDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
 
     // Clean the test environment
     await cleanup();
@@ -2977,14 +3131,45 @@ describe('Matterbridge ' + NAME, () => {
     // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${coDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).not.toHaveBeenCalled();
 
+    const offState = coDeviceEntityState; // 'on' for co, 'off' for no co
+    const onState = { ...coDeviceEntityState, state: 'on' };
+
+    // Transition off => on: coState Critical, expressedState CoAlarm and COAlarm event
     vi.clearAllMocks();
-    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, coDeviceEntityState, { ...coDeviceEntityState, state: 'on' }); // 'on' for co, 'off' for no co
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, offState, onState);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.CoAlarm, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'coAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, expect.anything());
+    await expect(triggerEventSpy.mock.results[0].value).resolves.toBe(true); // The event has been emitted on the active endpoint
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Triggering SmokeCoAlarm event ${CYAN}coAlarm${db} for entity ${CYAN}${coDeviceEntity.entity_id}${db}`);
 
+    // Attribute only update on => on: no expressedState change and no event
     vi.clearAllMocks();
-    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, coDeviceEntityState, { ...coDeviceEntityState, state: 'off' }); // 'on' for co, 'off' for no co
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, onState, onState);
+    expect(setAttributeSpy).not.toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', expect.anything(), expect.anything());
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+
+    // Transition on => unknown: skipped, no coState or expressedState change and no event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, onState, { ...coDeviceEntityState, state: 'unknown' });
+    expect(setAttributeSpy).not.toHaveBeenCalled();
+    expect(triggerEventSpy).not.toHaveBeenCalled();
+    expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
+
+    // Transition on => off: coState Normal, expressedState Normal and AllClear event
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, onState, offState);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'expressedState', SmokeCoAlarm.ExpressedState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+    expect(triggerEventSpy).toHaveBeenCalledTimes(1);
+    expect(triggerEventSpy).toHaveBeenCalledWith(SmokeCoAlarm, 'allClear', undefined, expect.anything());
 
     // Clean the test environment
     await cleanup();

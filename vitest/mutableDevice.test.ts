@@ -448,6 +448,21 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get()).toBeDefined();
     expect(mutableDevice.get().clusterServersIds).toHaveLength(0);
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(1);
+    expect(mutableDevice.get().clusterServersObjs[0].options).toMatchObject({ smokeState: SmokeCoAlarm.AlarmState.Normal, expressedState: SmokeCoAlarm.ExpressedState.Normal });
+
+    mutableDevice.destroy();
+  });
+
+  it('should addClusterServerSmokeAlarmSmokeCoAlarm with expressedState SmokeAlarm when the smoke alarm is active', () => {
+    const mutableDevice = new MutableDevice(mockMatterbridge, 'Test Device smoke alarm active');
+    mutableDevice.addDeviceTypes('', bridgedNode, smokeCoAlarm);
+    mutableDevice.addClusterServerSmokeAlarmSmokeCoAlarm('', SmokeCoAlarm.AlarmState.Critical);
+
+    expect(mutableDevice.get().clusterServersObjs).toHaveLength(1);
+    expect(mutableDevice.get().clusterServersObjs[0].options).toMatchObject({
+      smokeState: SmokeCoAlarm.AlarmState.Critical,
+      expressedState: SmokeCoAlarm.ExpressedState.SmokeAlarm,
+    });
 
     mutableDevice.destroy();
   });
@@ -460,6 +475,18 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get()).toBeDefined();
     expect(mutableDevice.get().clusterServersIds).toHaveLength(0);
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(1);
+    expect(mutableDevice.get().clusterServersObjs[0].options).toMatchObject({ coState: SmokeCoAlarm.AlarmState.Normal, expressedState: SmokeCoAlarm.ExpressedState.Normal });
+
+    mutableDevice.destroy();
+  });
+
+  it('should addClusterServerCoAlarmSmokeCoAlarm with expressedState CoAlarm when the CO alarm is active', () => {
+    const mutableDevice = new MutableDevice(mockMatterbridge, 'Test Device co alarm active');
+    mutableDevice.addDeviceTypes('', bridgedNode, smokeCoAlarm);
+    mutableDevice.addClusterServerCoAlarmSmokeCoAlarm('', SmokeCoAlarm.AlarmState.Critical);
+
+    expect(mutableDevice.get().clusterServersObjs).toHaveLength(1);
+    expect(mutableDevice.get().clusterServersObjs[0].options).toMatchObject({ coState: SmokeCoAlarm.AlarmState.Critical, expressedState: SmokeCoAlarm.ExpressedState.CoAlarm });
 
     mutableDevice.destroy();
   });

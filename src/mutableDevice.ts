@@ -533,7 +533,7 @@ export class MutableDevice {
         }),
         {
           smokeState,
-          expressedState: SmokeCoAlarm.ExpressedState.Normal,
+          expressedState: smokeState === SmokeCoAlarm.AlarmState.Normal ? SmokeCoAlarm.ExpressedState.Normal : SmokeCoAlarm.ExpressedState.SmokeAlarm,
           batteryAlert: SmokeCoAlarm.AlarmState.Normal,
           deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
           testInProgress: false,
@@ -564,7 +564,7 @@ export class MutableDevice {
         }),
         {
           coState,
-          expressedState: SmokeCoAlarm.ExpressedState.Normal,
+          expressedState: coState === SmokeCoAlarm.AlarmState.Normal ? SmokeCoAlarm.ExpressedState.Normal : SmokeCoAlarm.ExpressedState.CoAlarm,
           batteryAlert: SmokeCoAlarm.AlarmState.Normal,
           deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
           testInProgress: false,

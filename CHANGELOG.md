@@ -49,6 +49,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [homeAssistant]: Make up to 3 attempts for each initial data request, with a growing timeout, so a single slow request no longer leaves the bridge offline. Thanks ajplotkin (https://github.com/Luligu/matterbridge-hass/issues/274) and wycats (https://github.com/Luligu/matterbridge-hass/pull/252).
 - [homeAssistant]: `fetchData()` now throws when a request fails, so the plugin no longer logs success and subscribes after a partial fetch.
 - [platform]: Wait for all the initial data (devices, entities, states, areas and labels) before starting, so the bridge never starts with missing entities.
+- [smokeCoAlarm]: Update `expressedState` with `smokeState` / `coState` and trigger the mandatory `SmokeAlarm`, `COAlarm` and `AllClear` events when a `smoke` or `carbon_monoxide` binary_sensor changes state, so controllers like Alexa notify the alarm. Initialize `expressedState` from the startup state and skip the `unknown` state.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

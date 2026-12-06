@@ -40,7 +40,7 @@ import {
 } from 'matterbridge';
 import { type AnsiLogger, CYAN, db, debugStringify, dn, er, hk, idn, ign, type LogLevel, nf, or, rs, wr, YELLOW } from 'matterbridge/logger';
 import type { ActionContext } from 'matterbridge/matter';
-import { BridgedDeviceBasicInformation, ColorControl, LevelControl, ModeSelect, OnOff, PowerSource, Thermostat, WindowCovering } from 'matterbridge/matter/clusters';
+import { BridgedDeviceBasicInformation, ColorControl, LevelControl, ModeSelect, OnOff, PowerSource, SmokeCoAlarm, Thermostat, WindowCovering } from 'matterbridge/matter/clusters';
 import { type ClusterId, getClusterNameById } from 'matterbridge/matter/types';
 import { deepEqual, fireAndForget, getErrorMessage, inspectError, isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidString, waiter } from 'matterbridge/utils';
 
@@ -1431,13 +1431,41 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } else if (domain === 'binary_sensor') {
       // Update binary_sensors of the device
       const hassBinarySensorConverter = hassDomainBinarySensorsConverter.find((s) => s.domain === domain && s.withDeviceClass === (new_state.attributes['device_class'] ?? 'door'));
-      if (hassBinarySensorConverter) {
+      if (hassBinarySensorConverter && hassBinarySensorConverter.clusterId === SmokeCoAlarm.id && new_state.state !== 'on' && new_state.state !== 'off') {
+        // The SmokeCoAlarm alarm state, expressedState and events are only updated for the 'on' and 'off' states (i.e. not for 'unknown').
+        endpoint.log.debug(
+          `Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} state ${CYAN}${new_state.state}${db} skipped for entity ${entityId}`,
+        );
+      } else if (hassBinarySensorConverter) {
         const convertedValue = hassBinarySensorConverter.converter(new_state.state);
         endpoint.log.debug(
           `Converting binary_sensor ${new_state.attributes['device_class']} value "${new_state.state}" to ${CYAN}${typeof convertedValue === 'object' ? debugStringify(convertedValue) : convertedValue}${db}`,
         );
         /* v8 ignore next */
         if (convertedValue !== null) await endpoint.setAttribute(hassBinarySensorConverter.clusterId, hassBinarySensorConverter.attribute, convertedValue, endpoint.log);
+        // Keep the SmokeCoAlarm expressedState in sync with the alarm state and trigger the SmokeAlarm / COAlarm / AllClear events on a real state transition.
+        if (hassBinarySensorConverter.clusterId === SmokeCoAlarm.id) {
+          const isSmoke = hassBinarySensorConverter.attribute === 'smokeState';
+          const alarmExpressedState = isSmoke ? SmokeCoAlarm.ExpressedState.SmokeAlarm : SmokeCoAlarm.ExpressedState.CoAlarm;
+          const expressedState = new_state.state === 'on' ? alarmExpressedState : SmokeCoAlarm.ExpressedState.Normal;
+          const currentExpressedState = endpoint.getAttribute(SmokeCoAlarm.id, 'expressedState');
+          // Leave a running self-test (expressedState Testing) to the SmokeCoAlarm server that completes it with the AllClear event. An alarm always overrides it.
+          const selfTestInProgress = endpoint.getAttribute(SmokeCoAlarm.id, 'testInProgress') === true && expressedState === SmokeCoAlarm.ExpressedState.Normal;
+          if (currentExpressedState !== expressedState && !selfTestInProgress) {
+            endpoint.log.debug(`Setting SmokeCoAlarm expressedState from ${CYAN}${currentExpressedState}${db} to ${CYAN}${expressedState}${db} for entity ${CYAN}${entityId}${db}`);
+            await endpoint.setAttribute(SmokeCoAlarm.id, 'expressedState', expressedState, endpoint.log);
+            if (old_state.state !== new_state.state) {
+              if (expressedState === SmokeCoAlarm.ExpressedState.Normal) {
+                endpoint.log.debug(`Triggering SmokeCoAlarm event ${CYAN}allClear${db} for entity ${CYAN}${entityId}${db}`);
+                await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, endpoint.log);
+              } else {
+                const event = isSmoke ? 'smokeAlarm' : 'coAlarm';
+                endpoint.log.debug(`Triggering SmokeCoAlarm event ${CYAN}${event}${db} for entity ${CYAN}${entityId}${db}`);
+                await endpoint.triggerEvent(SmokeCoAlarm, event, { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, endpoint.log);
+              }
+            }
+          }
+        }
       } else {
         endpoint.log.debug(`Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} not supported for entity ${entityId}`);
       }
