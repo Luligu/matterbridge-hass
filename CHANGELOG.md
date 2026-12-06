@@ -42,7 +42,15 @@ If you like this project and find it useful, please consider giving it a star on
 - [scripts]: Update `scripts/downloads.mjs` to v.2.3.0.
 - [workflows]: Add `.github/workflows/badges.yml`, skipped when the `GIST_ID` variable or the `GIST_TOKEN` secret is not set.
 - [scripts]: Add `scripts/badges.mjs` to v.1.0.1.
-- [agents]: Update `AGENTS.md` to v.1.0.13.
+- [agents]: Update `AGENTS.md` to v.1.0.14.
+- [package]: Bump `oxfmt` to v.0.81.0.
+- [package]: Bump `oxlint` to v.1.96.0.
+- [agents]: Update `.agents/README.md` to v.1.0.7.
+- [vscode]: Update `.vscode/settings.json` to v.1.0.22.
+- [config]: Update `SHARED-AGENTS.md` to v.1.0.1.
+- [config]: Update `src/module.ts`.
+- [agents]: Add `.agents/skills/chip-tool/SKILL.md`, `.claude/skills/chip-tool/SKILL.md` and `.github/skills/chip-tool/SKILL.md` v.1.0.0.
+- [agents]: Add `.agents/skills/chip-tool/scripts/preflight.mjs`.
 
 ### Fixed
 

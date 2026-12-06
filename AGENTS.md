@@ -1,4 +1,4 @@
-# Matterbridge Agents Instructions (v.1.0.13)
+# Matterbridge Agents Instructions (v.1.0.14)
 
 ## Git — HARD RULES (non-negotiable)
 
@@ -75,3 +75,4 @@ For task-specific guidance, read relevant files in [.agents/rules](./.agents/rul
 The following workflows are available as skills in [.agents/skills](./.agents/skills/), discovered automatically and invocable with `$<name>` (Codex), `@<name>` (Bionic / LM Studio) or `/<name>` (Claude Code, Copilot, Gemini / Antigravity):
 
 - `$verify-agent-context` for verifying which coding agent is running and that it loaded the shared instructions, rules and skills from AGENTS.md and `.agents/`.
+- `$chip-tool` for pairing or unpairing Matterbridge, resetting the local CHIP Tool storage, and running commands or reading and writing attributes with CHIP Tool.

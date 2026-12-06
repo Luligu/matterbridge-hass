@@ -1511,22 +1511,20 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
       this.updatingEntities.set(entityId, updateId);
       const hassUpdateAttributes = hassUpdateAttributeConverter.filter((updateAttribute) => updateAttribute.domain === domain);
-      if (hassUpdateAttributes.length > 0) {
-        for (const update of hassUpdateAttributes) {
-          if (this.updatingEntities.get(entityId) !== updateId) {
-            endpoint.log.debug(
-              `**Stop updating id ${CYAN}${updateId}${db} attributes from Home Assistant device ${idn}${matterbridgeDevice?.deviceName}${rs}${db} entity ${CYAN}${entityId}${db}`,
-            );
-            break;
-          }
-          // @ts-expect-error: dynamic property access for Home Assistant state attribute
-          const value = new_state.attributes[update.with];
-          if (value !== null) {
-            const convertedValue = update.converter(value, new_state);
-            if (convertedValue !== null) {
-              endpoint.log.debug(`Converting id ${CYAN}${updateId}${db} attribute ${update.with} value ${value} to ${CYAN}${convertedValue}${db}`);
-              await endpoint.setAttribute(update.clusterId, update.attribute, convertedValue, endpoint.log);
-            }
+      for (const update of hassUpdateAttributes) {
+        if (this.updatingEntities.get(entityId) !== updateId) {
+          endpoint.log.debug(
+            `**Stop updating id ${CYAN}${updateId}${db} attributes from Home Assistant device ${idn}${matterbridgeDevice?.deviceName}${rs}${db} entity ${CYAN}${entityId}${db}`,
+          );
+          break;
+        }
+        // @ts-expect-error: dynamic property access for Home Assistant state attribute
+        const value = new_state.attributes[update.with];
+        if (value !== null) {
+          const convertedValue = update.converter(value, new_state);
+          if (convertedValue !== null) {
+            endpoint.log.debug(`Converting id ${CYAN}${updateId}${db} attribute ${update.with} value ${value} to ${CYAN}${convertedValue}${db}`);
+            await endpoint.setAttribute(update.clusterId, update.attribute, convertedValue, endpoint.log);
           }
         }
       }
