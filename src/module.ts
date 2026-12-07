@@ -1432,7 +1432,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // Update binary_sensors of the device
       const hassBinarySensorConverter = hassDomainBinarySensorsConverter.find((s) => s.domain === domain && s.withDeviceClass === (new_state.attributes['device_class'] ?? 'door'));
       if (hassBinarySensorConverter && hassBinarySensorConverter.clusterId === SmokeCoAlarm.id && new_state.state !== 'on' && new_state.state !== 'off') {
-        // The SmokeCoAlarm alarm state, expressedState and events are only updated for the 'on' and 'off' states (i.e. not for 'unknown').
+        // The SmokeCoAlarm alarm state is only updated for the 'on' and 'off' states, so a transient 'unknown' state doesn't clear an active alarm.
         endpoint.log.debug(
           `Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} state ${CYAN}${new_state.state}${db} skipped for entity ${entityId}`,
         );
@@ -1443,29 +1443,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
         /* v8 ignore next */
         if (convertedValue !== null) await endpoint.setAttribute(hassBinarySensorConverter.clusterId, hassBinarySensorConverter.attribute, convertedValue, endpoint.log);
-        // Keep the SmokeCoAlarm expressedState in sync with the alarm state and trigger the SmokeAlarm / COAlarm / AllClear events on a real state transition.
-        if (hassBinarySensorConverter.clusterId === SmokeCoAlarm.id) {
-          const isSmoke = hassBinarySensorConverter.attribute === 'smokeState';
-          const alarmExpressedState = isSmoke ? SmokeCoAlarm.ExpressedState.SmokeAlarm : SmokeCoAlarm.ExpressedState.CoAlarm;
-          const expressedState = new_state.state === 'on' ? alarmExpressedState : SmokeCoAlarm.ExpressedState.Normal;
-          const currentExpressedState = endpoint.getAttribute(SmokeCoAlarm.id, 'expressedState');
-          // Leave a running self-test (expressedState Testing) to the SmokeCoAlarm server that completes it with the AllClear event. An alarm always overrides it.
-          const selfTestInProgress = endpoint.getAttribute(SmokeCoAlarm.id, 'testInProgress') === true && expressedState === SmokeCoAlarm.ExpressedState.Normal;
-          if (currentExpressedState !== expressedState && !selfTestInProgress) {
-            endpoint.log.debug(`Setting SmokeCoAlarm expressedState from ${CYAN}${currentExpressedState}${db} to ${CYAN}${expressedState}${db} for entity ${CYAN}${entityId}${db}`);
-            await endpoint.setAttribute(SmokeCoAlarm.id, 'expressedState', expressedState, endpoint.log);
-            if (old_state.state !== new_state.state) {
-              if (expressedState === SmokeCoAlarm.ExpressedState.Normal) {
-                endpoint.log.debug(`Triggering SmokeCoAlarm event ${CYAN}allClear${db} for entity ${CYAN}${entityId}${db}`);
-                await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, endpoint.log);
-              } else {
-                const event = isSmoke ? 'smokeAlarm' : 'coAlarm';
-                endpoint.log.debug(`Triggering SmokeCoAlarm event ${CYAN}${event}${db} for entity ${CYAN}${entityId}${db}`);
-                await endpoint.triggerEvent(SmokeCoAlarm, event, { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, endpoint.log);
-              }
-            }
-          }
-        }
       } else {
         endpoint.log.debug(`Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} not supported for entity ${entityId}`);
       }
