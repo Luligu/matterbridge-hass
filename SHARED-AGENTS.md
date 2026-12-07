@@ -1,4 +1,4 @@
-## Shared agent instructions for Matterbridge plugins (v.1.0.0)
+## Shared agent instructions for Matterbridge plugins (v.1.0.1)
 
 This repository supplies shared guidance through [AGENTS.md](./AGENTS.md) and [.agents/](./.agents/), the **single source of truth** for agent instructions, rules, and skills. Edit the shared guidance there; the instruction and skill wrappers under `.github/` and `.claude/` point back to it. Those folders also contain other configuration, workflows, and metadata; `.codex/` and `.antigravity/` contain tool-specific configuration. See [.agents/README.md](./.agents/README.md) for the full layout.
 
@@ -10,6 +10,7 @@ This repository supplies shared guidance through [AGENTS.md](./AGENTS.md) and [.
 | `.agents/rules/matterbridge.instructions.md`    | Create and register Matterbridge endpoints and use exported device classes                                                                                 |
 | `.agents/rules/plugin-frontend.instructions.md` | Serve plugin frontend SPAs and custom REST APIs, including Home Assistant Ingress paths                                                                    |
 | `.agents/rules/chip-tests.instructions.md`      | Configure and run the CHIP conformance test harness                                                                                                        |
+| `.agents/skills/chip-tool/SKILL.md`             | Pair, unpair and control Matterbridge with CHIP Tool — `$chip-tool` (Codex), `@chip-tool` (Bionic / LM Studio), `/chip-tool` (all others)                  |
 | `.agents/skills/verify-agent-context/SKILL.md`  | Verify the agent loaded this context — `$verify-agent-context` (Codex), `@verify-agent-context` (Bionic / LM Studio), `/verify-agent-context` (all others) |
 
 Shared rules and skills live in `.agents/`; the main instructions live in `AGENTS.md`, which also references `STYLEGUIDE.md`. The template supplies wrappers for Claude Code and Copilot and direct entry points for Codex, Gemini / Antigravity and Bionic / LM Studio. Loading depends on the client and its configuration; the table describes the repository setup.
@@ -37,6 +38,7 @@ The plugin guidance covers endpoints, frontend SPAs and REST APIs, and CHIP conf
 | `.github/instructions/chip-tests/chip-tests.instructions.md`           | CHIP harness guide — scoped to the CHIP files listed below                                                                    |
 | `.github/agents/matterbridge-no-delegate.agent.md`                     | **Matterbridge No Delegate** custom agent — follows the shared instructions and executes tasks directly                       |
 | `.github/agents/matterbridge-orchestrator.agent.md`                    | **Matterbridge Orchestrator** custom agent — collects independent answers from GPT-6.2 Sol, Claude Opus 5.5 and Gemini 4 Neon |
+| `.github/skills/chip-tool/SKILL.md`                                    | Skill invocable as `/chip-tool`                                                                                               |
 | `.github/skills/verify-agent-context/SKILL.md`                         | Skill invocable as `/verify-agent-context`                                                                                    |
 
 The testing pointers for both Claude Code and Copilot cover `**/*.test.ts`, `**/*.spec.ts`, `**/test/**/*.ts`, `**/vitest/**/*.ts`, and `**/buntest/**/*.ts`.
@@ -51,6 +53,7 @@ The testing pointers for both Claude Code and Copilot cover `**/*.test.ts`, `**/
 | `.claude/rules/matterbridge/matterbridge.instructions.md`       | Endpoint guide — scoped to `src/module.ts`                   |
 | `.claude/rules/plugin-frontend/plugin-frontend.instructions.md` | Frontend guide — scoped to `apps/frontend/**` and `src/*.ts` |
 | `.claude/rules/chip-tests/chip-tests.instructions.md`           | CHIP harness guide — scoped to the CHIP files listed below   |
+| `.claude/skills/chip-tool/SKILL.md`                             | Skill invocable as `/chip-tool`                              |
 | `.claude/skills/verify-agent-context/SKILL.md`                  | Skill invocable as `/verify-agent-context`                   |
 
 The CHIP pointers for both Claude Code and Copilot cover `chipTests.json`, `chipTests.md`, `chipTests.log`, `chipTestsSummary.log`, `scripts/run-chip-test.mjs`, and `.github/workflows/chip-tests.yml`.
