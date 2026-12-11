@@ -1,6 +1,6 @@
 ---
 name: 'CHIP Conformance Test Harness'
-description: 'How the CHIP conformance test harness works for a Matterbridge plugin v.1.0.1'
+description: 'How the CHIP conformance test harness works for a Matterbridge plugin v.1.0.2'
 ---
 
 # CHIP Conformance Test Harness
@@ -132,6 +132,30 @@ Use one `tests` array for YAML and Python tests. Migrate legacy `yamlTests` and
   ],
 }
 ```
+
+### Pairing and reset keys
+
+A `tests` entry also accepts these keys (details in the header of `scripts/run-chip-test.mjs`):
+
+- `"endpoint": 6`: passed as `--endpoint 6` ahead of `args`, and pinned in Matterbridge through the CHIP test
+  app-pipe, so `TestEventTrigger` handlers target that endpoint only.
+- `"unpairBefore"`/`"pairBefore"`/`"unpairAfter"`/`"pairAfter"`: `true` decommissions or re-commissions both
+  fabrics (chip-tool's `alpha` and the Python framework) around the test, for a fresh fabric table and event
+  log (tests that expect zero events or an empty ACL). `pairBefore`/`pairAfter` also accept a manual pairing code.
+- `"revokeWindowBefore": true`: closes a commissioning window an earlier test left open (it blocks
+  `ArmFailSafe` with `kBusyWithOtherAdmin`) without touching the fabrics.
+- `"resetControllerBefore": true`: unpairs every fabric, deletes the chip-tool and Python controller storage,
+  restarts the node and pairs both fabrics again. Use it when a long run fills the Python controller's 16 fabric
+  slots (`CHIP Error 0x0000000B: No memory` in `NewController()`). The node keeps its next fabric index, so the
+  new fabrics do not start again at 1.
+- `"factoryResetBefore": true`: deletes the controller storage and the node storage (`matterstorage`, `storage`
+  and their `.backup` copies), restarts the node and registers the plugin again. The node is left commissionable
+  with no fabrics. Add `"pairBefore": true` to pair both fabrics again as fabric 1 (`alpha`) and 2 (Python), for
+  tests that expect FabricIndex 1 (`Test_TC_GRPKEY_2_1`); leave it out for a test that commissions the node
+  itself. It takes precedence over `resetBefore` and needs a container created by the current runner's `--start`.
+
+Order within one entry: `factoryResetBefore` or `resetBefore` → `resetControllerBefore` → `unpairBefore` →
+`pairBefore` → `revokeWindowBefore` → (test) → `resetAfter` → `unpairAfter` → `pairAfter`.
 
 ## 4. Mapping the plugin's own endpoint/cluster composition
 
