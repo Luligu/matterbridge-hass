@@ -2908,13 +2908,27 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${smokeDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
 
-    vi.clearAllMocks();
-    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, smokeDeviceEntityState, { ...smokeDeviceEntityState, state: 'on' }); // 'on' for smoke, 'off' for no smoke
-    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    const offState = smokeDeviceEntityState; // 'on' for smoke, 'off' for no smoke
+    const onState = { ...smokeDeviceEntityState, state: 'on' };
+    const unknownState = { ...smokeDeviceEntityState, state: 'unknown' };
 
+    // Transition off => on: smokeState Critical
     vi.clearAllMocks();
-    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, smokeDeviceEntityState, { ...smokeDeviceEntityState, state: 'off' }); // 'on' for smoke, 'off' for no smoke
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, offState, onState);
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+
+    // Transition on => unknown: skipped, the active alarm is not cleared
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, unknownState);
+    expect(setAttributeSpy).not.toHaveBeenCalled();
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+
+    // Transition unknown => off: smokeState Normal
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, unknownState, offState);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Normal);
 
     // Clean the test environment
     await cleanup();
@@ -2978,13 +2992,27 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerDebugSpy).toHaveBeenCalledWith(`Configuring state of entity ${CYAN}${coDeviceEntity.entity_id}${db}...`);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
 
-    vi.clearAllMocks();
-    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, coDeviceEntityState, { ...coDeviceEntityState, state: 'on' }); // 'on' for co, 'off' for no co
-    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    const offState = coDeviceEntityState; // 'on' for co, 'off' for no co
+    const onState = { ...coDeviceEntityState, state: 'on' };
+    const unknownState = { ...coDeviceEntityState, state: 'unknown' };
 
+    // Transition off => on: coState Critical
     vi.clearAllMocks();
-    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, coDeviceEntityState, { ...coDeviceEntityState, state: 'off' }); // 'on' for co, 'off' for no co
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, offState, onState);
+    expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Critical, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+
+    // Transition on => unknown: skipped, the active alarm is not cleared
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, onState, unknownState);
+    expect(setAttributeSpy).not.toHaveBeenCalled();
+    expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Critical);
+
+    // Transition unknown => off: coState Normal
+    vi.clearAllMocks();
+    await haPlatform.updateHandler(coDevice.id, coDeviceEntityState.entity_id, unknownState, offState);
     expect(setAttributeSpy).toHaveBeenCalledWith(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, expect.anything());
+    expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Normal);
 
     // Clean the test environment
     await cleanup();

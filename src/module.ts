@@ -1434,7 +1434,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         endpoint.log.debug(
           `Converting binary_sensor ${new_state.attributes['device_class']} value "${new_state.state}" to ${CYAN}${typeof convertedValue === 'object' ? debugStringify(convertedValue) : convertedValue}${db}`,
         );
-        /* v8 ignore next */
         if (convertedValue !== null) await endpoint.setAttribute(hassBinarySensorConverter.clusterId, hassBinarySensorConverter.attribute, convertedValue, endpoint.log);
       } else {
         endpoint.log.debug(`Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} not supported for entity ${entityId}`);

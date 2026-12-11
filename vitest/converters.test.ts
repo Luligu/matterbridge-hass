@@ -7,7 +7,7 @@
 /* oxlint-disable vitest/no-conditional-expect */
 
 import { airQualitySensor, electricalSensor, powerSource, pressureSensor } from 'matterbridge';
-import { AirQuality, ColorControl, FanControl, LevelControl, OnOff, PowerSource, Thermostat } from 'matterbridge/matter/clusters';
+import { AirQuality, ColorControl, FanControl, LevelControl, OnOff, PowerSource, SmokeCoAlarm, Thermostat } from 'matterbridge/matter/clusters';
 
 import {
   clamp,
@@ -350,6 +350,11 @@ describe('HassPlatform converters', () => {
         expect(converter.converter('on')).toBe(PowerSource.BatChargeState.IsCharging);
         expect(converter.converter('off')).toBe(PowerSource.BatChargeState.IsNotCharging);
         expect(converter.converter('unavailable')).toBe(PowerSource.BatChargeState.Unknown);
+      }
+      if (converter.withDeviceClass === 'smoke' || converter.withDeviceClass === 'carbon_monoxide') {
+        expect(converter.converter('on')).toBe(SmokeCoAlarm.AlarmState.Critical);
+        expect(converter.converter('off')).toBe(SmokeCoAlarm.AlarmState.Normal);
+        expect(converter.converter('unknown')).toBeNull();
       }
     });
   });

@@ -702,7 +702,7 @@ export const hassDomainSensorsConverter: { domain: string; withStateClass: strin
     { domain: 'sensor',     withStateClass: 'measurement',  withDeviceClass: 'pm10', endpoint: 'AirQuality', deviceType: airQualitySensor, clusterId: Pm10ConcentrationMeasurement.id, attribute: 'measuredValue', converter: (value, _unit) => (isValidNumber(value, 0) ? value : null) },
   ];
 
-/** Convert Home Assistant binary_sensor domains attributes to Matterbridge device types and clusterIds */
+/** Convert Home Assistant binary_sensor domains attributes to Matterbridge device types and clusterIds. A null conversion skips the attribute update. */
 // oxfmt-ignore
 export const hassDomainBinarySensorsConverter: { domain: string; withDeviceClass: string; endpoint?: string; deviceType: DeviceTypeDefinition; clusterId: ClusterId; attribute: string; converter: (value: string) => any }[] = [
     { domain: 'binary_sensor',    withDeviceClass: 'battery',         endpoint: '',             deviceType: powerSource,          clusterId: PowerSource.id,        attribute: 'batChargeLevel',  converter: (value: string) => (value === 'off' ? 0 : 2) },
@@ -716,8 +716,8 @@ export const hassDomainBinarySensorsConverter: { domain: string; withDeviceClass
     { domain: 'binary_sensor',    withDeviceClass: 'occupancy',                                 deviceType: occupancySensor,      clusterId: OccupancySensing.id,   attribute: 'occupancy',       converter: (value) => ({ occupied: value === 'on' }) },
     { domain: 'binary_sensor',    withDeviceClass: 'motion',                                    deviceType: occupancySensor,      clusterId: OccupancySensing.id,   attribute: 'occupancy',       converter: (value) => ({ occupied: value === 'on' }) },
     { domain: 'binary_sensor',    withDeviceClass: 'presence',                                  deviceType: occupancySensor,      clusterId: OccupancySensing.id,   attribute: 'occupancy',       converter: (value) => ({ occupied: value === 'on' }) },
-    { domain: 'binary_sensor',    withDeviceClass: 'smoke',                                     deviceType: smokeCoAlarm,         clusterId: SmokeCoAlarm.id,       attribute: 'smokeState',      converter: (value) => (value === 'on' ?  SmokeCoAlarm.AlarmState.Critical :  SmokeCoAlarm.AlarmState.Normal) },
-    { domain: 'binary_sensor',    withDeviceClass: 'carbon_monoxide',                           deviceType: smokeCoAlarm,         clusterId: SmokeCoAlarm.id,       attribute: 'coState',         converter: (value) => (value === 'on' ?  SmokeCoAlarm.AlarmState.Critical :  SmokeCoAlarm.AlarmState.Normal) },
+    { domain: 'binary_sensor',    withDeviceClass: 'smoke',                                     deviceType: smokeCoAlarm,         clusterId: SmokeCoAlarm.id,       attribute: 'smokeState',      converter: (value) => (value === 'on' ? SmokeCoAlarm.AlarmState.Critical : value === 'off' ? SmokeCoAlarm.AlarmState.Normal : null) },
+    { domain: 'binary_sensor',    withDeviceClass: 'carbon_monoxide',                           deviceType: smokeCoAlarm,         clusterId: SmokeCoAlarm.id,       attribute: 'coState',         converter: (value) => (value === 'on' ? SmokeCoAlarm.AlarmState.Critical : value === 'off' ? SmokeCoAlarm.AlarmState.Normal : null) },
   ];
 
 /** Convert Home Assistant event types to Matterbridge event types */
