@@ -190,7 +190,7 @@ describe('Matterbridge ' + NAME, () => {
       osRelease: 'xx.xx.xx.xx.xx.xx',
       nodeVersion: '22.1.10',
     },
-    matterbridgeVersion: '3.11.0',
+    matterbridgeVersion: '3.11.7',
     log,
     addBridgedEndpoint: vi.fn(async (pluginName: string, device: MatterbridgeEndpoint) => {
       await addDevice(aggregator, device, 1, 1, 1, 0);
@@ -4136,6 +4136,20 @@ describe('Matterbridge ' + NAME, () => {
       xy_color: [0.3052, 0.4578],
     });
     expect(haPlatform.offUpdatedEntities.has(lightEntity.entity_id)).toBe(false); // The entity should be removed from the offUpdatedEntities set because the light was turned on
+
+    vi.clearAllMocks();
+    await invokeBehaviorCommand(device, 'onOff', 'off');
+    await invokeBehaviorCommand(device, 'colorControl', 'moveToColor', getMoveToColorRequest(20000, 30000, 10, true) as any);
+    const getAttribute = device.getAttribute.bind(device);
+    const getAttributeSpy = vi.spyOn(device, 'getAttribute').mockImplementation((cluster, attribute, log) => {
+      return attribute === 'currentX' ? undefined : getAttribute(cluster, attribute, log);
+    });
+    try {
+      await invokeBehaviorCommand(device, 'onOff', 'on');
+      expect(callServiceSpy).toHaveBeenCalledWith('light', 'turn_on', lightEntity.entity_id, { brightness: 50 });
+    } finally {
+      getAttributeSpy.mockRestore();
+    }
 
     // Clean the test environment
     await cleanup();
