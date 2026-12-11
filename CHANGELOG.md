@@ -28,6 +28,10 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [1.7.2] - Dev branch
 
+### Breaking changes
+
+- [matterbridge]: Require matterbridge v.3.11.7.
+
 ### Added
 
 - [light]: Forward Matter `Step` and `StepWithOnOff` commands to Home Assistant lights for relative dimming. A plain `Step` leaves an off light off. Thanks alhazmy13 (https://github.com/Luligu/matterbridge-hass/pull/276).
