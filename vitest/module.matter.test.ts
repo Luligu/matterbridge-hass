@@ -2923,9 +2923,6 @@ describe('Matterbridge ' + NAME, () => {
     await haPlatform.updateHandler(smokeDevice.id, smokeDeviceEntityState.entity_id, onState, unknownState);
     expect(setAttributeSpy).not.toHaveBeenCalled();
     expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Critical);
-    expect(loggerDebugSpy).toHaveBeenCalledWith(
-      `Update binary_sensor ${CYAN}binary_sensor${db}:${CYAN}smoke${db} state ${CYAN}unknown${db} skipped for entity ${smokeDeviceEntity.entity_id}`,
-    );
 
     // Transition unknown => off: smokeState Normal
     vi.clearAllMocks();

@@ -40,7 +40,7 @@ import {
 } from 'matterbridge';
 import { type AnsiLogger, CYAN, db, debugStringify, dn, er, hk, idn, ign, type LogLevel, nf, or, rs, wr, YELLOW } from 'matterbridge/logger';
 import type { ActionContext } from 'matterbridge/matter';
-import { BridgedDeviceBasicInformation, ColorControl, LevelControl, ModeSelect, OnOff, PowerSource, SmokeCoAlarm, Thermostat, WindowCovering } from 'matterbridge/matter/clusters';
+import { BridgedDeviceBasicInformation, ColorControl, LevelControl, ModeSelect, OnOff, PowerSource, Thermostat, WindowCovering } from 'matterbridge/matter/clusters';
 import { type ClusterId, getClusterNameById } from 'matterbridge/matter/types';
 import { deepEqual, fireAndForget, getErrorMessage, inspectError, isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidString, waiter } from 'matterbridge/utils';
 
@@ -1429,17 +1429,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } else if (domain === 'binary_sensor') {
       // Update binary_sensors of the device
       const hassBinarySensorConverter = hassDomainBinarySensorsConverter.find((s) => s.domain === domain && s.withDeviceClass === (new_state.attributes['device_class'] ?? 'door'));
-      if (hassBinarySensorConverter && hassBinarySensorConverter.clusterId === SmokeCoAlarm.id && new_state.state !== 'on' && new_state.state !== 'off') {
-        // The SmokeCoAlarm alarm state is only updated for the 'on' and 'off' states, so a transient 'unknown' state doesn't clear an active alarm.
-        endpoint.log.debug(
-          `Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} state ${CYAN}${new_state.state}${db} skipped for entity ${entityId}`,
-        );
-      } else if (hassBinarySensorConverter) {
+      if (hassBinarySensorConverter) {
         const convertedValue = hassBinarySensorConverter.converter(new_state.state);
         endpoint.log.debug(
           `Converting binary_sensor ${new_state.attributes['device_class']} value "${new_state.state}" to ${CYAN}${typeof convertedValue === 'object' ? debugStringify(convertedValue) : convertedValue}${db}`,
         );
-        /* v8 ignore next */
         if (convertedValue !== null) await endpoint.setAttribute(hassBinarySensorConverter.clusterId, hassBinarySensorConverter.attribute, convertedValue, endpoint.log);
       } else {
         endpoint.log.debug(`Update binary_sensor ${CYAN}${domain}${db}:${CYAN}${new_state.attributes['device_class']}${db} not supported for entity ${entityId}`);
