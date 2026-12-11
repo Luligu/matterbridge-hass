@@ -1171,10 +1171,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           const serviceAttributes: Record<string, HomeAssistantPrimitive> = {};
 
           // In Matter level is 1-254 for feature Lightning while in Home Assistant brightness is 1-255
-          // TODO: fix getAttribute without .id
-          const brightness = data.endpoint.hasAttributeServer(LevelControl, 'currentLevel')
-            ? Math.round((data.endpoint.getAttribute(LevelControl.id, 'currentLevel') / 254) * 255)
-            : undefined;
+          const currentLevel = data.endpoint.hasAttributeServer(LevelControl, 'currentLevel') ? data.endpoint.getAttribute(LevelControl, 'currentLevel') : undefined;
+          const brightness = isValidNumber(currentLevel, 1, 254) ? Math.round((currentLevel / 254) * 255) : undefined;
           if (isValidNumber(brightness, 1, 255) && this.offUpdatedEntities.has(entityId)) serviceAttributes['brightness'] = brightness;
           // The moveToLevelWithOnOff command has a request with level so we use it instead of the stored currentLevel attribute we use for the other commands on and toggle.
           if (command === 'moveToLevelWithOnOff' && isValidNumber(data.request['level'], 2, 254)) serviceAttributes['brightness'] = Math.round((data.request['level'] / 254) * 255);
@@ -1214,27 +1212,27 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             // In Matter the saturation (on a scale from 0.0 to 1.0) shall be related to the CurrentSaturation attribute by the relationship:
             // Saturation = "CurrentSaturation" / 254
             // where CurrentSaturation is in the range from 0 to 254 inclusive.
-            // TODO: fix getAttribute without .id
-            /* v8 ignore next cause codecov is not able to detect it as covered but it is */
-            const hs_color = [
-              Math.round((data.endpoint.getAttribute(ColorControl.id, 'currentHue') / 254) * 360),
-              Math.round((data.endpoint.getAttribute(ColorControl.id, 'currentSaturation') / 254) * 100),
-            ];
+            const currentHue = data.endpoint.getAttribute(ColorControl, 'currentHue');
+            const currentSaturation = data.endpoint.getAttribute(ColorControl, 'currentSaturation');
+            /* v8 ignore next 4 cause codecov is not able to detect it as covered but it is */
+            const hs_color =
+              isValidNumber(currentHue, 0, 254) && isValidNumber(currentSaturation, 0, 254)
+                ? [Math.round((currentHue / 254) * 360), Math.round((currentSaturation / 254) * 100)]
+                : undefined;
             /* v8 ignore next */
             if (isValidArray(hs_color, 2)) serviceAttributes['hs_color'] = hs_color;
           }
 
           if (
             colorMode === ColorControl.ColorMode.CurrentXAndCurrentY &&
-            data.endpoint.hasAttributeServer(ColorControl.id, 'currentX') &&
-            data.endpoint.hasAttributeServer(ColorControl.id, 'currentY') &&
+            data.endpoint.hasAttributeServer(ColorControl, 'currentX') &&
+            data.endpoint.hasAttributeServer(ColorControl, 'currentY') &&
             this.offUpdatedEntities.has(entityId)
           ) {
             // In Matter xy_color is represented with two attributes currentX and currentY range 0-65279 while in Home Assistant it's represented with a single attribute xy_color with an array of two values range 0-1.
-            /* v8 ignore next cause codecov is not able to detect it as covered but it is */
-            const xy_color = convertMatterXYToHA(data.endpoint.getAttribute(ColorControl.id, 'currentX'), data.endpoint.getAttribute(ColorControl.id, 'currentY'));
-            /* v8 ignore next */
-            if (isValidArray(xy_color, 2)) serviceAttributes['xy_color'] = xy_color;
+            const currentX = data.endpoint.getAttribute(ColorControl, 'currentX');
+            const currentY = data.endpoint.getAttribute(ColorControl, 'currentY');
+            if (isValidNumber(currentX) && isValidNumber(currentY)) serviceAttributes['xy_color'] = convertMatterXYToHA(currentX, currentY);
           }
 
           // Transition time is not present in on off toggle commands. In Matter is represented in 1/10th of a second while in Home Assistant it's represented in seconds, so we need to convert it before calling the service.

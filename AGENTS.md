@@ -1,4 +1,4 @@
-# Matterbridge Agents Instructions (v.1.0.15)
+# Matterbridge Agents Instructions (v.1.0.16)
 
 ## Git — HARD RULES (non-negotiable)
 
@@ -51,6 +51,7 @@ Without authorization, or when in doubt about whether authorization is required,
 - Keep tests deterministic and simple. Prefer small data sets and straightforward setup.
 - Some tests are intentionally multi-step flows. State may persist across successive steps within a single test flow, but each test unit must remain isolated from other tests.
 - For validation, run the relevant full test file or the matching suite/task for the touched area rather than assuming arbitrary isolated single-test execution is reliable.
+- Always run `vitest` and `bun test` scripts (`npm run test`, `npm run test:coverage`, `npm run test:bun`, etc.) directly outside the sandbox (`BypassSandbox: true`) on the first attempt — do not try sandboxed first, as tests in this repo bind local ports/sockets and use Matter mDNS/loopback networking.
 
 ## Documentation
 
