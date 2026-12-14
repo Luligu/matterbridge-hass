@@ -107,6 +107,12 @@ import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
+// matterbridge >= 3.11.8 (matter.js 0.18.2) rejects a LevelControl Step with StepSize 0 with INVALID_COMMAND after the plugin handler.
+// TODO: remove this version check when the plugin requires matterbridge >= 3.11.8.
+const installedMatterbridgeVersion: string = JSON.parse(readFileSync(new URL('../node_modules/matterbridge/package.json', import.meta.url), 'utf-8')).version;
+// The error message of a Step with StepSize 0: none (resolved) before matterbridge 3.11.8.
+const zeroStepSizeError = installedMatterbridgeVersion === '3.11.7' ? /^$/ : /^Illegal step size of 0/;
+
 const connectSpy = vi.spyOn(HomeAssistant.prototype, 'connect').mockImplementation(async () => {
   console.log(`Mocked connect`);
   return Promise.resolve('2025.1.0'); // Simulate a successful connection with a version string
@@ -3576,24 +3582,32 @@ describe('Matterbridge ' + NAME, () => {
     expect(callServiceSpy).toHaveBeenCalledWith(lightEntity.entity_id.split('.')[0], 'turn_on', lightEntity.entity_id, { brightness_step: 20 });
 
     // Zero-size step commands must not call Home Assistant or queue off updates
+    // The plugin handler runs first and skips them; matter.js 0.18.2 then rejects StepSize 0 with INVALID_COMMAND (Matter 1.6.1 § 1.6.7.3.4).
+    // TODO: expect the rejection directly (rejects.toThrow('Illegal step size of 0')) when the plugin requires matterbridge >= 3.11.8.
     vi.clearAllMocks();
-    await invokeBehaviorCommand(device, 'levelControl', 'step', {
+    const zeroStepError = await invokeBehaviorCommand(device, 'levelControl', 'step', {
       stepMode: LevelControl.StepMode.Up,
       stepSize: 0,
       transitionTime: 0,
       optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
       optionsOverride: { executeIfOff: true, coupleColorTempToLevel: false },
-    });
+    })
+      .then(() => '')
+      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+    expect(zeroStepError).toMatch(zeroStepSizeError);
     expect(callServiceSpy).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+    const zeroStepWithOnOffError = await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
       stepMode: LevelControl.StepMode.Down,
       stepSize: 0,
       transitionTime: 0,
       optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
       optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
-    });
+    })
+      .then(() => '')
+      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+    expect(zeroStepWithOnOffError).toMatch(zeroStepSizeError);
     expect(callServiceSpy).not.toHaveBeenCalled();
 
     // Plain step down past minLevel while on must clamp to bounded brightness (1) and keep the light on
