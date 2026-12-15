@@ -458,6 +458,13 @@ describe('HassPlatform converters', () => {
         expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 }, { attributes: {} } as HassState)).toBeUndefined();
         expect(converter.service({ newMode: 1 }, undefined, { currentMode: 2 })).toBeUndefined();
       }
+      if (converter.command === 'pause' && converter.domain === 'vacuum') {
+        if (typeof converter.service !== 'function') expect.unreachable('vacuum pause service must be a function');
+        expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.PAUSE + VacuumEntityFeature.STOP } } as HassState)).toBe('pause');
+        expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.STOP } } as HassState)).toBe('stop');
+        expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.START } } as HassState)).toBe('pause');
+        expect(converter.service({}, undefined, {})).toBe('pause');
+      }
       if (converter.command === 'goHome' && converter.domain === 'vacuum') {
         if (typeof converter.service !== 'function') expect.unreachable('vacuum goHome service must be a function');
         expect(converter.service({}, undefined, {}, { attributes: { supported_features: VacuumEntityFeature.RETURN_HOME } } as HassState)).toBe('return_to_base');

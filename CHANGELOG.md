@@ -65,6 +65,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [homeAssistant]: `fetchData()` now throws when a request fails, so the plugin no longer logs success and subscribes after a partial fetch.
 - [platform]: Wait for all the initial data (devices, entities, states, areas and labels) before starting, so the bridge never starts with missing entities.
 - [smokeCoAlarm]: Skip the `unknown` state of `smoke` and `carbon_monoxide` binary_sensors, so a transient `unknown` state from Home Assistant doesn't clear an active alarm. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
+- [vacuum]: Call `vacuum.stop` for the RVC Operational State `Pause` command when the vacuum supports `stop` but not `pause` (e.g. Xiaomi Home robots), so pausing from a Matter controller no longer does nothing.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

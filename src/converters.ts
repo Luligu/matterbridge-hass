@@ -145,6 +145,17 @@ function getVacuumIdleService(state: HassState | undefined): string | undefined 
 }
 
 /**
+ * Returns the Home Assistant vacuum service for the RVC Operational State Pause command.
+ *
+ * @param {HassState | undefined} state - The Home Assistant state of the vacuum entity.
+ * @returns {string} 'stop' if the vacuum supports STOP but not PAUSE (vacuum.pause would do nothing), otherwise 'pause'.
+ */
+function getVacuumPauseService(state: HassState | undefined): string {
+  if (!supportsEntityFeature(state, VacuumEntityFeature.PAUSE) && supportsEntityFeature(state, VacuumEntityFeature.STOP)) return 'stop';
+  return 'pause';
+}
+
+/**
  * Detects the lift and tilt capabilities of a Home Assistant cover from its supported features and position attributes.
  *
  * @param {HassState['attributes']} attributes - The attributes of the cover state.
@@ -770,7 +781,7 @@ export const hassCommandConverter: { command: CommandHandlers; domain: string; s
     { command: 'open',                    domain: 'valve', service: 'set_valve_position', converter: (request): { position: number } => { return { position: Math.round(request.targetLevel) } } },
     { command: 'close',                   domain: 'valve', service: 'close_valve' },
 
-    { command: 'pause',                   domain: 'vacuum', service: 'pause' },
+    { command: 'pause',                   domain: 'vacuum', service: (_request, _endpoint, _attributes, state) => getVacuumPauseService(state) },
     { command: 'resume',                  domain: 'vacuum', service: 'start' },
     { command: 'goHome',                  domain: 'vacuum', service: (_request, _endpoint, _attributes, state) => supportsEntityFeature(state, VacuumEntityFeature.RETURN_HOME) ? 'return_to_base' : undefined },
     { command: 'changeToMode',            domain: 'vacuum', service: (request, _endpoint, attributes, state) => request.newMode === attributes.currentMode ? undefined : request.newMode === 1 ? getVacuumIdleService(state) : request.newMode === 2 ? 'start' : undefined },
