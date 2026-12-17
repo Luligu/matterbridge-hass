@@ -26,6 +26,7 @@
   "discardHiddenEntities": true,
   "discardConfigCategory": false,
   "discardDiagnosticCategory": false,
+  "subscribeExportedEntitiesOnly": false,
   "virtualControlLabel": "",
   "debug": false,
   "unregisterOnShutdown": false

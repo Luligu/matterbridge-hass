@@ -1148,6 +1148,45 @@ export interface HassWebSocketRequestSubscribeEvents {
   event_type?: string; // Optional event type to subscribe to specific events (i.e. state_changed), if not provided all events are subscribed
 }
 
+export interface HassWebSocketRequestSubscribeEntities {
+  id: number;
+  type: 'subscribe_entities';
+  entity_ids: string[]; // The entity ids to receive the state changes for
+}
+
+/**
+ * Compressed context sent by the subscribe_entities command: only the id as a string when parent_id and user_id are null, otherwise the changed fields.
+ */
+export type HassCompressedContext = string | Partial<HassContext>;
+
+/**
+ * Compressed state sent by the subscribe_entities command for added entities (the initial snapshot or a new entity).
+ */
+export interface HassCompressedState {
+  s: string; // state
+  a: HassState['attributes']; // attributes
+  c: HassCompressedContext; // context
+  lc: number; // last_changed timestamp in seconds
+  lu?: number; // last_updated timestamp in seconds, omitted when equal to last_changed
+}
+
+/**
+ * Compressed state diff sent by the subscribe_entities command for changed entities.
+ */
+export interface HassCompressedStateDiff {
+  '+'?: Partial<HassCompressedState>; // Changed values and added or changed attributes
+  '-'?: { a: string[] }; // Removed attributes
+}
+
+/**
+ * Event sent by the subscribe_entities command.
+ */
+export interface HassCompressedStatesEvent {
+  a?: Record<string, HassCompressedState>; // Added entities
+  c?: Record<string, HassCompressedStateDiff>; // Changed entities
+  r?: string[]; // Removed entities
+}
+
 export interface HassWebSocketRequestUnsubscribeEvents {
   id: number;
   type: 'unsubscribe_events';
