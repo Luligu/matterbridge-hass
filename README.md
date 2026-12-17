@@ -356,6 +356,10 @@ Enable `discardConfigCategory` to skip all Home Assistant entities with `entity_
 
 Enable `discardDiagnosticCategory` to skip all Home Assistant entities with `entity_category` set to `diagnostic` during Matter discovery. This applies to device entities, individual entities, and split entities. **It also discards battery-related entities in that category**, including battery level, low-battery, charging, and battery voltage readings. Those entities are also excluded from Matter power source data. The option is off by default.
 
+### Subscribe Exported Entities Only
+
+By default the plugin subscribes to all Home Assistant events and discards the ones it doesn't need. Enable `subscribeExportedEntitiesOnly` to receive only the state changes of the exported entities (with the Home Assistant `subscribe_entities` command, in its compressed format) and the configuration and registry updates. This greatly reduces the traffic between Home Assistant and Matterbridge on large installations or when Matterbridge reaches Home Assistant over a metered connection (e.g. a remote site on 4G through a VPN). The option is off by default.
+
 ### Virtual Control Label
 
 Label used to enable virtual controls on entities. If set, the plugin creates one virtual control for each entity with the selected label. These virtual controls are intended for accessibility and let you send commands to entities that are not directly supported by the controller, such as `media_player.samsung_tv`, with simple voice-friendly switches. Virtual controls are exposed as switch entities: turning one on triggers the command, and the plugin automatically turns it off again afterward.

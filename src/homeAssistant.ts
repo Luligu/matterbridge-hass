@@ -25,11 +25,15 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 
 import { AnsiLogger, CYAN, db, debugStringify, er, LogLevel, rs, TimestampFormat } from 'matterbridge/logger';
-import { getErrorMessage, hasParameter, wait } from 'matterbridge/utils';
+import { deepEqual, getErrorMessage, hasParameter, wait } from 'matterbridge/utils';
 import { WebSocket, type ErrorEvent } from 'ws';
 
 import type {
   HassArea,
+  HassCompressedContext,
+  HassCompressedState,
+  HassCompressedStateDiff,
+  HassCompressedStatesEvent,
   HassConfig,
   HassContext,
   HassDevice,
@@ -99,6 +103,8 @@ export class HomeAssistant extends EventEmitter {
   static hassConfig: HassConfig | null = null;
   /** True when the last fetchData() completed all its requests */
   dataFetched = false;
+  /** Id of the active subscribe_entities subscription, or null when not subscribed */
+  entitiesSubscriptionId: number | null = null;
   private readonly debug = hasParameter('debug') || hasParameter('verbose');
   private readonly verbose = hasParameter('verbose');
   private pingInterval: NodeJS.Timeout | undefined = undefined;
@@ -242,6 +248,11 @@ export class HomeAssistant extends EventEmitter {
         this.emit('error', errorMessage);
         return;
       }
+      if (this.entitiesSubscriptionId !== null && response.id === this.entitiesSubscriptionId) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        this.onEntitiesEvent(response.event as unknown as HassCompressedStatesEvent);
+        return;
+      }
       /* v8 ignore next */
       if (this.verbose) this.log.debug(`Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}:${rs}\n${debugStringify(response.event)}`);
       if (response.event.event_type === 'state_changed') {
@@ -300,10 +311,132 @@ export class HomeAssistant extends EventEmitter {
     this.log.debug(closeMessage);
     this.connected = false;
     this.dataFetched = false;
+    this.entitiesSubscriptionId = null;
     this.stopPing();
     this.emit('socket_closed', code, reason);
     this.emit('disconnected', `Code: ${code} Reason: ${reason.toString()}`);
     this.startReconnect();
+  }
+
+  /**
+   * Handles an event of the subscribe_entities subscription.
+   * It rebuilds the full states from the compressed states and diffs, updates hassStates and emits the 'event' event like a state_changed event.
+   *
+   * @param {HassCompressedStatesEvent} event - The compressed states event.
+   */
+  private onEntitiesEvent(event: HassCompressedStatesEvent): void {
+    for (const [entityId, compressedState] of Object.entries(event.a ?? {})) {
+      // Added entities: the initial snapshot sent after subscribing or an entity added after subscribing
+      const oldState = this.hassStates.get(entityId);
+      const newState = HomeAssistant.decompressState(entityId, compressedState);
+      this.hassStates.set(entityId, newState);
+      // Emit only when the state changed since the last known state (i.e. while the platform was not yet subscribed)
+      if (oldState && (oldState.state !== newState.state || !deepEqual(oldState.attributes, newState.attributes))) this.emitEntityEvent(entityId, oldState, newState);
+    }
+    for (const [entityId, diff] of Object.entries(event.c ?? {})) {
+      // Changed entities
+      const oldState = this.hassStates.get(entityId);
+      if (!oldState) {
+        this.log.debug(`Entity id ${CYAN}${entityId}${db} has no previous state processing entities event`);
+        continue;
+      }
+      const newState = HomeAssistant.applyStateDiff(oldState, diff);
+      this.hassStates.set(entityId, newState);
+      this.emitEntityEvent(entityId, oldState, newState);
+    }
+    for (const entityId of event.r ?? []) {
+      // Removed entities
+      this.log.debug(`Entity id ${CYAN}${entityId}${db} removed from Home Assistant`);
+    }
+  }
+
+  /**
+   * Emits the 'event' event for an entity of the subscribe_entities subscription.
+   *
+   * @param {string} entityId - The entity id.
+   * @param {HassState} oldState - The previous state.
+   * @param {HassState} newState - The new state.
+   */
+  private emitEntityEvent(entityId: string, oldState: HassState, newState: HassState): void {
+    const entity = this.hassEntities.get(entityId);
+    if (!entity) {
+      this.log.debug(`Entity id ${CYAN}${entityId}${db} not found processing entities event`);
+      return;
+    }
+    this.emit('event', entity.device_id, entity.entity_id, oldState, newState);
+  }
+
+  /**
+   * Converts a Home Assistant timestamp in seconds to an ISO string.
+   *
+   * @param {number} timestamp - The timestamp in seconds.
+   * @returns {string} The ISO string.
+   */
+  private static timestampToIso(timestamp: number): string {
+    return new Date(timestamp * 1000).toISOString();
+  }
+
+  /**
+   * Converts a compressed context of the subscribe_entities subscription to a full context.
+   *
+   * @param {HassCompressedContext} context - The compressed context.
+   * @param {HassContext} [previous] - The previous context: the fields not present in the compressed context are taken from it.
+   * @returns {HassContext} The full context.
+   */
+  private static decompressContext(context: HassCompressedContext, previous?: HassContext): HassContext {
+    const base: HassContext = previous ?? { id: '', parent_id: null, user_id: null };
+    return typeof context === 'string' ? { ...base, id: context } : { ...base, ...context };
+  }
+
+  /**
+   * Converts a compressed state of the subscribe_entities subscription to a full state.
+   *
+   * @param {string} entityId - The entity id.
+   * @param {HassCompressedState} compressedState - The compressed state.
+   * @returns {HassState} The full state.
+   */
+  static decompressState(entityId: string, compressedState: HassCompressedState): HassState {
+    const lastChanged = HomeAssistant.timestampToIso(compressedState.lc);
+    const lastUpdated = compressedState.lu === undefined ? lastChanged : HomeAssistant.timestampToIso(compressedState.lu);
+    return {
+      entity_id: entityId,
+      state: compressedState.s,
+      attributes: { ...compressedState.a },
+      last_changed: lastChanged,
+      last_reported: lastUpdated,
+      last_updated: lastUpdated,
+      context: HomeAssistant.decompressContext(compressedState.c),
+    };
+  }
+
+  /**
+   * Applies a compressed state diff of the subscribe_entities subscription to a state. The previous state is not modified.
+   *
+   * @param {HassState} oldState - The previous state.
+   * @param {HassCompressedStateDiff} diff - The compressed state diff.
+   * @returns {HassState} The new state.
+   */
+  static applyStateDiff(oldState: HassState, diff: HassCompressedStateDiff): HassState {
+    const additions = diff['+'] ?? {};
+    const attributes = { ...oldState.attributes, ...additions.a };
+    for (const key of diff['-']?.a ?? []) Reflect.deleteProperty(attributes, key);
+    let lastChanged = oldState.last_changed;
+    let lastUpdated = oldState.last_updated;
+    if (additions.lc !== undefined) {
+      lastChanged = HomeAssistant.timestampToIso(additions.lc);
+      lastUpdated = lastChanged;
+    } else if (additions.lu !== undefined) {
+      lastUpdated = HomeAssistant.timestampToIso(additions.lu);
+    }
+    return {
+      ...oldState,
+      state: additions.s ?? oldState.state,
+      attributes,
+      last_changed: lastChanged,
+      last_reported: lastUpdated,
+      last_updated: lastUpdated,
+      context: additions.c === undefined ? oldState.context : HomeAssistant.decompressContext(additions.c, oldState.context),
+    };
   }
 
   private async onFetchTimeout(): Promise<void> {
@@ -559,6 +692,7 @@ export class HomeAssistant extends EventEmitter {
         this.ws = null;
         this.connected = false;
         this.dataFetched = false;
+        this.entitiesSubscriptionId = null;
         this.emit('disconnected', 'WebSocket connection closed');
         this.log.info('Home Assistant connection closed');
       };
@@ -883,6 +1017,90 @@ export class HomeAssistant extends EventEmitter {
           id: requestId,
           type: 'unsubscribe_events',
           subscription: subscriptionId,
+        }),
+      );
+    });
+  }
+
+  /**
+   * Sends a "subscribe_entities" request to Home Assistant and waits for a response.
+   * Home Assistant sends the current state of the entities and then only the changes of these entities, in a compressed format.
+   * Any previous subscribe_entities subscription is unsubscribed.
+   *
+   * @param {string[]} entityIds - The entity ids to subscribe to.
+   * @returns {Promise<number>} - A Promise that resolves with the subscription id or rejects with an error.
+   * @example subscribeEntities(['light.living_room', 'switch.kitchen'])
+   *   .then(id => {
+   *     console.log('Received response subscription id:', id);
+   *   })
+   *   .catch(error => {
+   *     console.error('Error subscribing:', error);
+   *   });
+   */
+  // oxlint-disable-next-line typescript/promise-function-async
+  subscribeEntities(entityIds: string[]): Promise<number> {
+    return new Promise((resolve, reject) => {
+      if (!this.connected) {
+        return reject(new Error('Subscribe entities error: not connected to Home Assistant'));
+      }
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        return reject(new Error('Subscribe entities error: WebSocket not open'));
+      }
+
+      const previousSubscriptionId = this.entitiesSubscriptionId;
+      const requestId = this.requestId++;
+      // Set the subscription id before sending the request: the first event (the current states) can be processed before the response promise resolves.
+      this.entitiesSubscriptionId = requestId;
+      // Restore the previous subscription id when this request fails, unless a newer request replaced it meanwhile.
+      const restorePreviousSubscription = (): void => {
+        if (this.entitiesSubscriptionId === requestId) this.entitiesSubscriptionId = previousSubscriptionId;
+      };
+
+      const timer = setTimeout(() => {
+        // oxlint-disable-next-line no-use-before-define
+        this.ws?.removeEventListener('message', handleMessage);
+        restorePreviousSubscription();
+        return reject(new Error(`Subscribe entities id ${requestId} did not complete before the timeout`));
+      }, this.#responseTimeout).unref();
+
+      const handleMessage = (event: WebSocket.MessageEvent): void => {
+        try {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion typescript/no-base-to-string
+          const response = JSON.parse(event.data.toString()) as HassWebSocketResponseResult;
+          /* v8 ignore next */
+          if (response.type === 'result' && response.id === requestId) {
+            clearTimeout(timer);
+            this.ws?.removeEventListener('message', handleMessage);
+            if (response.success) {
+              this.log.debug(`Subscribed to ${CYAN}${entityIds.length}${db} entities successfully with id ${CYAN}${requestId}${db}`);
+              // Unsubscribe the previous subscription without waiting
+              if (previousSubscriptionId !== null) {
+                this.unsubscribe(previousSubscriptionId).catch((error: unknown) => {
+                  this.log.debug(`Error unsubscribing from entities subscription ${CYAN}${previousSubscriptionId}${db}: ${getErrorMessage(error)}`);
+                });
+              }
+              return resolve(response.id);
+            } else {
+              restorePreviousSubscription();
+              return reject(new Error(response.error?.message));
+            }
+          }
+        } catch (error) {
+          clearTimeout(timer);
+          this.ws?.removeEventListener('message', handleMessage);
+          restorePreviousSubscription();
+          reject(error);
+        }
+      };
+
+      this.ws.addEventListener('message', handleMessage);
+
+      this.log.debug(`Subscribing to ${CYAN}${entityIds.length}${db} entities with id ${CYAN}${requestId}${db} and timeout ${CYAN}${this.#responseTimeout}${db} ms ...`);
+      this.ws.send(
+        JSON.stringify({
+          id: requestId,
+          type: 'subscribe_entities',
+          entity_ids: entityIds,
         }),
       );
     });

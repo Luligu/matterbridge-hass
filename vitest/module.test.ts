@@ -314,6 +314,7 @@ describe('HassPlatform', () => {
       discardConfigCategory: false,
       discardDiagnosticCategory: false,
       virtualControlLabel: '',
+      subscribeExportedEntitiesOnly: false,
       debug: false,
       unregisterOnShutdown: false,
     });
@@ -351,6 +352,7 @@ describe('HassPlatform', () => {
       discardConfigCategory: true,
       discardDiagnosticCategory: true,
       virtualControlLabel: 'Virtual',
+      subscribeExportedEntitiesOnly: true,
       debug: true,
       unregisterOnShutdown: true,
     } as HomeAssistantPlatformConfig;
@@ -965,6 +967,53 @@ describe('HassPlatform', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Areas received from Home Assistant`);
     haPlatform.ha.emit('labels', []);
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Labels received from Home Assistant`);
+  });
+
+  it('should subscribe only to the exported entities with subscribeExportedEntitiesOnly', async () => {
+    const subscribeEntitiesSpy = vi.spyOn(HomeAssistant.prototype, 'subscribeEntities').mockImplementation(async (entityIds: string[]) => {
+      console.log(`Mocked HomeAssistant.subscribeEntities: ${entityIds.join(', ')}`);
+      return Promise.resolve(16);
+    });
+    haPlatform.config.subscribeExportedEntitiesOnly = true;
+
+    // First connection: the exported entities are not known yet, so only the config and registry events are subscribed
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(subscribeSpy).toHaveBeenCalledTimes(5);
+    for (const event of ['core_config_updated', 'device_registry_updated', 'entity_registry_updated', 'area_registry_updated', 'label_registry_updated']) {
+      expect(subscribeSpy).toHaveBeenCalledWith(event);
+    }
+    expect(subscribeEntitiesSpy).not.toHaveBeenCalled();
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to Home Assistant events successfully with id 15`);
+
+    // Reconnection: the exported entities are known
+    vi.clearAllMocks();
+    haPlatform.endpointNames.set('switch.exported', '');
+    haPlatform.endpointNames.set('light.exported', 'light.exported');
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(subscribeSpy).toHaveBeenCalledTimes(5);
+    expect(subscribeEntitiesSpy).toHaveBeenCalledWith(['switch.exported', 'light.exported']);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to the state changes of 2 exported entities with id 16`);
+
+    // The subscription of the exported entities fails
+    vi.clearAllMocks();
+    subscribeEntitiesSpy.mockImplementationOnce(async () => Promise.reject(new Error('Subscribe entities failed')));
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(loggerErrorSpy).toHaveBeenCalledWith(`Error subscribing to the state changes of the exported entities: Subscribe entities failed`);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to Home Assistant events successfully with id 15`);
+
+    // onStart subscribes to the exported entities once they are known (none here)
+    vi.clearAllMocks();
+    haPlatform.endpointNames.clear();
+    await haPlatform.onStart('Test reason');
+    expect(subscribeEntitiesSpy).not.toHaveBeenCalled();
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`No exported entities: not subscribing to state changes`);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Platform ${mockConfig.name} started successfully`);
+
+    haPlatform.config.subscribeExportedEntitiesOnly = false;
+    subscribeEntitiesSpy.mockRestore();
   });
 
   it('should not register any devices and individual entities with label filter name', async () => {

@@ -114,6 +114,7 @@ export interface HomeAssistantPlatformConfig extends PlatformConfig {
   discardConfigCategory: boolean;
   discardDiagnosticCategory: boolean;
   virtualControlLabel: string;
+  subscribeExportedEntitiesOnly: boolean;
 }
 
 /**
@@ -244,6 +245,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.config.discardConfigCategory = isValidBoolean(this.config.discardConfigCategory) ? this.config.discardConfigCategory : false;
     this.config.discardDiagnosticCategory = isValidBoolean(this.config.discardDiagnosticCategory) ? this.config.discardDiagnosticCategory : false;
     this.config.virtualControlLabel = isValidString(this.config.virtualControlLabel, 1) ? this.config.virtualControlLabel : '';
+    this.config.subscribeExportedEntitiesOnly = isValidBoolean(this.config.subscribeExportedEntitiesOnly) ? this.config.subscribeExportedEntitiesOnly : false;
     this.config.debug ??= false;
     this.config.unregisterOnShutdown ??= false;
 
@@ -279,8 +281,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           // Subscribe when the data is fetched to avoid missing events during the fetch.
           this.log.info(`Subscribing to Home Assistant events...`);
           // oxlint-disable-next-line promise/no-nesting
-          void this.ha
-            .subscribe()
+          void this.subscribeEvents()
             // oxlint-disable-next-line promise/always-return
             .then((id) => {
               this.haSubscriptionId = id;
@@ -939,7 +940,43 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
 
+    // Subscribe to the state changes of the exported entities now that they are known
+    if (this.config.subscribeExportedEntitiesOnly) await this.subscribeExportedEntities();
+
     this.log.info(`Platform ${this.config.name} started successfully`);
+  }
+
+  /**
+   * Subscribes to the Home Assistant events.
+   * When subscribeExportedEntitiesOnly is enabled, it subscribes only to the config and registry events and, when they are already known,
+   * to the state changes of the exported entities. Otherwise it subscribes to all events.
+   *
+   * @returns {Promise<number>} The id of the events subscription.
+   */
+  private async subscribeEvents(): Promise<number> {
+    if (!this.config.subscribeExportedEntitiesOnly) return this.ha.subscribe();
+    const events = ['core_config_updated', 'device_registry_updated', 'entity_registry_updated', 'area_registry_updated', 'label_registry_updated'];
+    const ids = await Promise.all(events.map(async (event) => this.ha.subscribe(event)));
+    if (this.endpointNames.size > 0) await this.subscribeExportedEntities();
+    return ids[0];
+  }
+
+  /**
+   * Subscribes to the state changes of the exported entities only.
+   * Home Assistant first sends their current state, so the changes made before the subscription are not lost.
+   */
+  private async subscribeExportedEntities(): Promise<void> {
+    const entityIds = Array.from(this.endpointNames.keys());
+    if (entityIds.length === 0) {
+      this.log.info(`No exported entities: not subscribing to state changes`);
+      return;
+    }
+    try {
+      const id = await this.ha.subscribeEntities(entityIds);
+      this.log.info(`Subscribed to the state changes of ${entityIds.length} exported entities with id ${id}`);
+    } catch (error) {
+      this.log.error(`Error subscribing to the state changes of the exported entities: ${getErrorMessage(error)}`);
+    }
   }
 
   override async onConfigure(): Promise<void> {
