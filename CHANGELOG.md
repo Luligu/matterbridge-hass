@@ -1,7 +1,7 @@
 # <img src="https://matterbridge.io/assets/matterbridge.svg" alt="Matterbridge Logo" width="64px" height="64px">&nbsp;&nbsp;&nbsp;Matterbridge hass plugin changelog
 
 [![npm version](https://img.shields.io/npm/v/matterbridge-hass.svg)](https://www.npmjs.com/package/matterbridge-hass)
-[![npm downloads](https://img.shields.io/npm/dt/matterbridge-hass.svg)](https://www.npmjs.com/package/matterbridge-hass)
+[![npm downloads](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/Luligu/b21088ab9c9f2b119b42c33f0fef218d/raw/npm-matterbridge-hass.json)](https://www.npmjs.com/package/matterbridge-hass)
 [![Docker Version](https://img.shields.io/docker/v/luligu/matterbridge/latest?label=docker%20version)](https://hub.docker.com/r/luligu/matterbridge)
 [![Docker Pulls](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/Luligu/b21088ab9c9f2b119b42c33f0fef218d/raw/docker.json)](https://hub.docker.com/r/luligu/matterbridge)
 ![Node.js CI](https://github.com/Luligu/matterbridge-hass/actions/workflows/build.yml/badge.svg)
@@ -40,6 +40,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Changed
 
+- [controllerStrategy]: Default to `Matter` for new installations and preserve the endpoint layout on upgrade.
 - [homeAssistant]: Double the default response timeout from 5 to 10 seconds.
 - [homeAssistant]: `fetch()` takes an optional timeout and returns `Promise<T>` (default `unknown`) instead of `Promise<any>`.
 - [homeAssistant]: Extract Home Assistant types, enums, and constants into `src/haTypes.ts`.
