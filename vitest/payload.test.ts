@@ -11,7 +11,8 @@ import path from 'node:path';
 
 import { HOMEDIR, setupTest } from 'matterbridge/test-utils/vitest';
 
-import type { HassArea, HassDevice, HassEntity, HassLabel, HassServices, HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassDevice, HassEntity, HassLabel, HassServices, HassState } from '../src/haTypes.js';
+import type { HomeAssistant } from '../src/homeAssistant.js';
 import { savePayload } from '../src/payload.js';
 
 // Setup the test environment

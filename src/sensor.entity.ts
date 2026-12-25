@@ -28,8 +28,8 @@ import { getClusterNameById } from 'matterbridge/matter/types';
 import { isValidString } from 'matterbridge/utils';
 
 import { hassDomainSensorsConverter } from './converters.js';
+import type { HassEntity, HassState } from './haTypes.js';
 import { getDomain } from './helpers.js';
-import type { HassEntity, HassState } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 import type { MutableDevice } from './mutableDevice.js';
 

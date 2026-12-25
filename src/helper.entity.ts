@@ -25,8 +25,8 @@ import { mountedOnOffControl, onOffPlugInUnit } from 'matterbridge';
 import { OnOff } from 'matterbridge/matter/clusters';
 import { CYAN, db } from 'node-ansi-logger';
 
+import type { HassEntity, HassState } from './haTypes.js';
 import { getDomain } from './helpers.js';
-import type { HassEntity, HassState } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 import type { MutableDevice } from './mutableDevice.js';
 

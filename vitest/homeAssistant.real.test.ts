@@ -18,9 +18,10 @@ import path from 'node:path';
 
 import { LogLevel } from 'matterbridge/logger';
 import { loggerLogSpy, setupTest } from 'matterbridge/test-utils/vitest';
-import { getIpv4InterfaceAddress } from 'matterbridge/utils';
+import { getIpv4InterfaceAddress, wait } from 'matterbridge/utils';
 
-import { type HassArea, type HassConfig, type HassDevice, type HassEntity, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassServices, HassState } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 
 // Setup the test environment
 await setupTest(NAME, false);
@@ -145,7 +146,7 @@ describe('HomeAssistant real test on server', () => {
     const result = await homeAssistant.callService('light', 'turn_on', testEntityId);
     expect(result).toBeDefined();
     expect(result.context).toBeDefined();
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for state update
+    await wait(100); // Wait for state update
     expect(homeAssistant.hassStates.get(testEntityId)?.state).toBe('on');
   });
 
@@ -153,7 +154,7 @@ describe('HomeAssistant real test on server', () => {
     const result = await homeAssistant.callService('light', 'turn_on', testEntityId, { brightness: 255 });
     expect(result).toBeDefined();
     expect(result.context).toBeDefined();
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for state update
+    await wait(100); // Wait for state update
     expect(homeAssistant.hassStates.get(testEntityId)?.attributes.brightness).toBe(255);
   });
 
@@ -161,7 +162,7 @@ describe('HomeAssistant real test on server', () => {
     const result = await homeAssistant.callService('light', 'turn_on', testEntityId, { brightness: 10 });
     expect(result).toBeDefined();
     expect(result.context).toBeDefined();
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for state update
+    await wait(100); // Wait for state update
     expect(homeAssistant.hassStates.get(testEntityId)?.attributes.brightness).toBe(10);
   });
 
@@ -169,7 +170,7 @@ describe('HomeAssistant real test on server', () => {
     const result = await homeAssistant.callService('light', 'turn_off', testEntityId);
     expect(result).toBeDefined();
     expect(result.context).toBeDefined();
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for state update
+    await wait(100); // Wait for state update
     expect(homeAssistant.hassStates.get(testEntityId)?.state).toBe('off');
   });
 

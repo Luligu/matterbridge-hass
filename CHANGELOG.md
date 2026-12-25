@@ -26,6 +26,49 @@ If you like this project and find it useful, please consider giving it a star on
 
 ---
 
+## [1.7.2] - Dev branch
+
+### Breaking changes
+
+- [matterbridge]: Require matterbridge v.3.11.7.
+
+### Added
+
+- [light]: Forward Matter `Step` and `StepWithOnOff` commands to Home Assistant lights for relative dimming. A plain `Step` leaves an off light off. Thanks alhazmy13 (https://github.com/Luligu/matterbridge-hass/pull/276).
+- [light]: Turn off the light when `StepWithOnOff` steps down to `MinLevel`, and turn on an off light at the calculated brightness when the target is above `MinLevel`.
+- [light]: Apply brightness and color updates received while the light was off on the next turn-on only when the command's effective `ExecuteIfOff` setting allowed the update.
+
+### Changed
+
+- [homeAssistant]: Double the default response timeout from 5 to 10 seconds.
+- [homeAssistant]: `fetch()` takes an optional timeout and returns `Promise<T>` (default `unknown`) instead of `Promise<any>`.
+- [homeAssistant]: Extract Home Assistant types, enums, and constants into `src/haTypes.ts`.
+- [scripts]: Update `scripts/downloads.mjs` to v.2.3.0.
+- [workflows]: Add `.github/workflows/badges.yml`, skipped when the `GIST_ID` variable or the `GIST_TOKEN` secret is not set.
+- [scripts]: Add `scripts/badges.mjs` to v.1.0.1.
+- [agents]: Update `AGENTS.md` to v.1.0.15.
+- [package]: Bump `oxfmt` to v.0.82.0.
+- [package]: Bump `oxlint` to v.1.97.0.
+- [agents]: Update `.agents/README.md` to v.1.0.8.
+- [vscode]: Update `.vscode/settings.json` to v.1.0.22.
+- [config]: Update `SHARED-AGENTS.md` to v.1.0.2.
+- [config]: Update `src/module.ts`.
+- [agents]: Add `.agents/skills/chip-tool/SKILL.md`, `.claude/skills/chip-tool/SKILL.md` and `.github/skills/chip-tool/SKILL.md` v.1.0.0.
+- [agents]: Add `.agents/skills/chip-tool/scripts/preflight.mjs`.
+- [package]: Bump `ws` to v.8.23.2.
+- [package]: Bump `@types/node` to v.26.6.12.
+- [agents]: Update `.agents/rules/chip-tests.instructions.md`, `.claude/rules/chip-tests/chip-tests.instructions.md` and `.github/instructions/chip-tests/chip-tests.instructions.md` to v.1.0.2.
+
+### Fixed
+
+- [homeAssistant]: Make up to 3 attempts for each initial data request, with a growing timeout, so a single slow request no longer leaves the bridge offline. Thanks ajplotkin (https://github.com/Luligu/matterbridge-hass/issues/274) and wycats (https://github.com/Luligu/matterbridge-hass/pull/252).
+- [homeAssistant]: `fetchData()` now throws when a request fails, so the plugin no longer logs success and subscribes after a partial fetch.
+- [platform]: Wait for all the initial data (devices, entities, states, areas and labels) before starting, so the bridge never starts with missing entities.
+- [smokeCoAlarm]: Skip the `unknown` state of `smoke` and `carbon_monoxide` binary_sensors, so a transient `unknown` state from Home Assistant doesn't clear an active alarm. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
+- [vacuum]: Call `vacuum.stop` for the RVC Operational State `Pause` command when the vacuum supports `stop` but not `pause` (e.g. Xiaomi Home robots), so pausing from a Matter controller no longer does nothing.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [1.7.1] - 2026-11-28
 
 ### Added

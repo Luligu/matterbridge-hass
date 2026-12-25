@@ -26,7 +26,8 @@ import { randomBytes } from 'node:crypto';
 
 import { isValidArray, isValidObject, isValidString } from 'matterbridge/utils';
 
-import type { HassArea, HassDevice, HassEntity, HassLabel, HassState, HomeAssistant } from './homeAssistant.js';
+import type { HassArea, HassDevice, HassEntity, HassLabel, HassState } from './haTypes.js';
+import type { HomeAssistant } from './homeAssistant.js';
 import type { HomeAssistantPlatform } from './module.js';
 
 const generatedEntityIds = new Set<string>();
