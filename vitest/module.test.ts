@@ -126,7 +126,8 @@ async function executeOnCommand(device: MatterbridgeEndpoint, reverts: boolean):
 describe('HassPlatform', () => {
   let haPlatform: HomeAssistantPlatformType;
 
-  const mockConfig: HomeAssistantPlatformConfig = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.config.json'), 'utf-8'));
+  const defaultConfig: HomeAssistantPlatformConfig = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.config.json'), 'utf-8'));
+  const mockConfig: HomeAssistantPlatformConfig = { ...defaultConfig, controllerStrategy: 'Merge' };
   mockConfig.token = 'long-lived token'; // Replace with a valid long-lived token for actual testing
 
   const mockData = readMockHomeAssistantFile();
@@ -143,7 +144,7 @@ describe('HassPlatform', () => {
       osRelease: 'xx.xx.xx.xx.xx.xx',
       nodeVersion: '22.1.10',
     },
-    matterbridgeVersion: '3.11.7',
+    matterbridgeVersion: '3.11.8',
     log,
     addBridgedEndpoint: vi.fn(async (pluginName: string, device: MatterbridgeEndpoint) => {
       console.log(`Mocked Matterbridge.addBridgedEndpoint: ${pluginName} ${device.name}`);
@@ -244,9 +245,13 @@ describe('HassPlatform', () => {
     // logKeepAlives(log);
   });
 
-  it('should return an instance of HomeAssistantPlatform', async () => {
-    haPlatform = initializePlugin(matterbridge, log, mockConfig);
+  it('should use Matter when initializing a new installation', async () => {
+    const schema = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.schema.json'), 'utf-8'));
+    expect(schema.properties.controllerStrategy.default).toBe('Matter');
+    expect(defaultConfig.controllerStrategy).toBe('Matter');
+    haPlatform = initializePlugin(matterbridge, log, { ...defaultConfig, token: mockConfig.token });
     expect(haPlatform).toBeInstanceOf(HomeAssistantPlatform);
+    expect(haPlatform.config.controllerStrategy).toBe('Matter');
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Initializing platform ${mockConfig.name}...`);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Platform ${mockConfig.name} initialized successfully`);
   });
@@ -283,7 +288,7 @@ describe('HassPlatform', () => {
     snackbarSpy.mockRestore();
   });
 
-  it('should set the default values for a config missing the new properties', async () => {
+  it('should preserve Merge when an older config lacks the controller strategy', async () => {
     const snackbarSpy = vi.spyOn(HomeAssistantPlatform.prototype, 'wssSendSnackbarMessage').mockImplementation(() => {});
     const platform = new HomeAssistantPlatform(matterbridge, log, { name: 'matterbridge-hass', type: 'DynamicPlatform', version: '1.0.0' } as HomeAssistantPlatformConfig);
     expect(platform.onboarding).toBe(true);
@@ -364,6 +369,7 @@ describe('HassPlatform', () => {
     mockConfig.host = 'http://homeassistant.local:8123';
     mockConfig.token = 'long-lived token';
     haPlatform = new HomeAssistantPlatform(matterbridge, log, mockConfig);
+    expect(haPlatform.config.controllerStrategy).toBe('Merge');
     haPlatform.dryRun = true; // Set dryRun to true to skip validation
     // @ts-expect-error - setMatterNode is intentionally private
     haPlatform.setMatterNode?.(matterbridge.addBridgedEndpoint, matterbridge.removeBridgedEndpoint, matterbridge.removeAllBridgedEndpoints, matterbridge.addVirtualEndpoint);
@@ -378,7 +384,7 @@ describe('HassPlatform', () => {
   });
 
   it('should not initialize platform with wrong version', () => {
-    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.7".');
+    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.8".');
   });
 
   it('should validate with white and black list', () => {

@@ -17,7 +17,7 @@
   "deviceEntityBlackList": {},
   "splitByLabel": "",
   "splitNameStrategy": "Entity name",
-  "controllerStrategy": "Merge",
+  "controllerStrategy": "Matter",
   "autoRoomPrefix": false,
   "namePostfix": "",
   "postfix": "",

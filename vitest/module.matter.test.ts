@@ -107,12 +107,6 @@ import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
-// matterbridge >= 3.11.8 (matter.js 0.18.2) rejects a LevelControl Step with StepSize 0 with INVALID_COMMAND after the plugin handler.
-// TODO: remove this version check when the plugin requires matterbridge >= 3.11.8.
-const installedMatterbridgeVersion: string = JSON.parse(readFileSync(new URL('../node_modules/matterbridge/package.json', import.meta.url), 'utf-8')).version;
-// The error message of a Step with StepSize 0: none (resolved) before matterbridge 3.11.8.
-const zeroStepSizeError = installedMatterbridgeVersion === '3.11.7' ? /^$/ : /^Illegal step size of 0/;
-
 const connectSpy = vi.spyOn(HomeAssistant.prototype, 'connect').mockImplementation(async () => {
   console.log(`Mocked connect`);
   return Promise.resolve('2025.1.0'); // Simulate a successful connection with a version string
@@ -196,7 +190,7 @@ describe('Matterbridge ' + NAME, () => {
       osRelease: 'xx.xx.xx.xx.xx.xx',
       nodeVersion: '22.1.10',
     },
-    matterbridgeVersion: '3.11.7',
+    matterbridgeVersion: '3.11.8',
     log,
     addBridgedEndpoint: vi.fn(async (pluginName: string, device: MatterbridgeEndpoint) => {
       await addDevice(aggregator, device, 1, 1, 1, 0);
@@ -207,6 +201,7 @@ describe('Matterbridge ' + NAME, () => {
   } as any;
 
   const mockConfig: HomeAssistantPlatformConfig = JSON.parse(readFileSync(path.join('.', 'matterbridge-hass.config.json'), 'utf-8'));
+  mockConfig.controllerStrategy = 'Merge'; // These tests expect entities remapped to the main endpoint.
   mockConfig.token = 'long-lived token'; // Replace with a valid long-lived token for actual testing
 
   beforeAll(async () => {
@@ -2174,7 +2169,6 @@ describe('Matterbridge ' + NAME, () => {
     expect(subscribeAttributeSpy).toHaveBeenCalledTimes(2);
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'fanMode', expect.anything(), expect.anything());
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'percentSetting', expect.anything(), expect.anything());
-    /* TODO remove comemnt when require Matterbridge 3.8.1 or higher
     expect(loggerLogSpy).toHaveBeenCalledWith(
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}FanControl${db}.${hk}fanMode$Changed${db}`),
@@ -2183,7 +2177,6 @@ describe('Matterbridge ' + NAME, () => {
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}FanControl${db}.${hk}percentSetting$Changed${db}`),
     );
-    */
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
@@ -2286,7 +2279,6 @@ describe('Matterbridge ' + NAME, () => {
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'percentSetting', expect.anything(), expect.anything());
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'airflowDirection', expect.anything(), expect.anything());
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(FanControl.id, 'rockSetting', expect.anything(), expect.anything());
-    /* TODO remove comemnt when require Matterbridge 3.8.1 or higher
     expect(loggerLogSpy).toHaveBeenCalledWith(
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}FanControl${db}.${hk}fanMode$Changed${db}`),
@@ -2303,7 +2295,6 @@ describe('Matterbridge ' + NAME, () => {
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}FanControl${db}.${hk}rockSetting$Changed${db}`),
     );
-    */
 
     vi.clearAllMocks();
     console.warn(`Configuring state of entity ${CYAN}${fanEntity.entity_id}${db}...`);
@@ -2436,7 +2427,6 @@ describe('Matterbridge ' + NAME, () => {
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(Thermostat.id, 'systemMode', expect.anything(), expect.anything());
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(Thermostat.id, 'occupiedHeatingSetpoint', expect.anything(), expect.anything());
     expect(subscribeAttributeSpy).toHaveBeenCalledWith(Thermostat.id, 'occupiedCoolingSetpoint', expect.anything(), expect.anything());
-    /* TODO remove comemnt when require Matterbridge 3.8.1 or higher
     expect(loggerLogSpy).toHaveBeenCalledWith(
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}Thermostat${db}.${hk}systemMode$Changed${db}`),
@@ -2449,7 +2439,6 @@ describe('Matterbridge ' + NAME, () => {
       LogLevel.INFO,
       expect.stringContaining(`${db}Subscribed endpoint ${or}${device.id}${db}:${or}undefined${db} attribute ${hk}Thermostat${db}.${hk}occupiedCoolingSetpoint$Changed${db}`),
     );
-    */
 
     vi.clearAllMocks();
     await haPlatform.onConfigure();
@@ -3583,31 +3572,28 @@ describe('Matterbridge ' + NAME, () => {
 
     // Zero-size step commands must not call Home Assistant or queue off updates
     // The plugin handler runs first and skips them; matter.js 0.18.2 then rejects StepSize 0 with INVALID_COMMAND (Matter 1.6.1 § 1.6.7.3.4).
-    // TODO: expect the rejection directly (rejects.toThrow('Illegal step size of 0')) when the plugin requires matterbridge >= 3.11.8.
     vi.clearAllMocks();
-    const zeroStepError = await invokeBehaviorCommand(device, 'levelControl', 'step', {
-      stepMode: LevelControl.StepMode.Up,
-      stepSize: 0,
-      transitionTime: 0,
-      optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
-      optionsOverride: { executeIfOff: true, coupleColorTempToLevel: false },
-    })
-      .then(() => '')
-      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
-    expect(zeroStepError).toMatch(zeroStepSizeError);
+    await expect(
+      invokeBehaviorCommand(device, 'levelControl', 'step', {
+        stepMode: LevelControl.StepMode.Up,
+        stepSize: 0,
+        transitionTime: 0,
+        optionsMask: { executeIfOff: true, coupleColorTempToLevel: false },
+        optionsOverride: { executeIfOff: true, coupleColorTempToLevel: false },
+      }),
+    ).rejects.toThrow('Illegal step size of 0');
     expect(callServiceSpy).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    const zeroStepWithOnOffError = await invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
-      stepMode: LevelControl.StepMode.Down,
-      stepSize: 0,
-      transitionTime: 0,
-      optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
-      optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
-    })
-      .then(() => '')
-      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
-    expect(zeroStepWithOnOffError).toMatch(zeroStepSizeError);
+    await expect(
+      invokeBehaviorCommand(device, 'levelControl', 'LevelControl.stepWithOnOff', {
+        stepMode: LevelControl.StepMode.Down,
+        stepSize: 0,
+        transitionTime: 0,
+        optionsMask: { executeIfOff: false, coupleColorTempToLevel: false },
+        optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false },
+      }),
+    ).rejects.toThrow('Illegal step size of 0');
     expect(callServiceSpy).not.toHaveBeenCalled();
 
     // Plain step down past minLevel while on must clamp to bounded brightness (1) and keep the light on

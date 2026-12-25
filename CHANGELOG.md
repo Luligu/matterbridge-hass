@@ -30,7 +30,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Breaking changes
 
-- [matterbridge]: Require matterbridge v.3.11.7.
+- [matterbridge]: Require matterbridge v.3.11.8.
 
 ### Added
 

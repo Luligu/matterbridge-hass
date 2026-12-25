@@ -8,8 +8,6 @@ const NAME = 'MutableDevice';
 const MATTER_PORT = 6300;
 const MATTER_CREATE_ONLY = true;
 
-import { readFileSync } from 'node:fs';
-
 import {
   basicVideoPlayer,
   bridgedNode,
@@ -76,14 +74,6 @@ import {
 } from 'matterbridge/test-utils/vitest';
 
 import { MutableDevice } from '../src/mutableDevice.js';
-
-// matterbridge >= 3.11.8 requires the IndexBehavior ('index' cluster server) on every endpoint with the BridgedNode device type.
-// TODO: remove this version check when the plugin requires matterbridge >= 3.11.8.
-// Read the installed matterbridge version so the expected cluster name lists include 'index' only when it is present.
-const installedMatterbridgeVersion: string = JSON.parse(readFileSync(new URL('../node_modules/matterbridge/package.json', import.meta.url), 'utf-8')).version;
-const expectIndexClusterServer = installedMatterbridgeVersion !== '3.11.7';
-// Prepends the 'index' cluster server right after 'descriptor' when the installed matterbridge has the IndexBehavior.
-const expectedClusterNames = (names: string[]): string[] => (expectIndexClusterServer ? ['descriptor', 'index', ...names.slice(1)] : names);
 
 const subscribeAttributeMatterbridgeEndpointSpy = vi.spyOn(MatterbridgeEndpoint.prototype, 'subscribeAttribute');
 
@@ -766,20 +756,19 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource', 'ColorDimmerSwitch', 'DimmablePlugInUnit', 'ExtendedColorLight']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames([
-        'descriptor',
-        'matterbridge',
-        'onOff',
-        'bridgedDeviceBasicInformation',
-        'powerSource',
-        'identify',
-        'groups',
-        'scenesManagement',
-        'levelControl',
-        'colorControl',
-      ]),
-    );
+    expect(device.getAllClusterServerNames()).toEqual([
+      'descriptor',
+      'index',
+      'matterbridge',
+      'onOff',
+      'bridgedDeviceBasicInformation',
+      'powerSource',
+      'identify',
+      'groups',
+      'scenesManagement',
+      'levelControl',
+      'colorControl',
+    ]);
 
     // The switch device types require their client clusters (Matter 1.6.1)
     device.addRequiredClusterClients();
@@ -802,7 +791,7 @@ describe('MutableDevice', () => {
     expect(device.deviceTypes.get(bridgedNode.code)).toBeDefined();
     expect(device.deviceTypes.get(powerSource.code)).toBeDefined();
     expect(device.deviceTypes.get(onOffLightSwitch.code)).toBeDefined();
-    expect(device.getAllClusterServerNames()).toEqual(expectedClusterNames(['descriptor', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource', 'onOff', 'identify']));
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource', 'onOff', 'identify']);
 
     // The switch device types require their client clusters (Matter 1.6.1)
     device.addRequiredClusterClients();
@@ -856,9 +845,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource', 'Fan']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames(['descriptor', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource', 'identify', 'groups', 'fanControl']),
-    );
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource', 'identify', 'groups', 'fanControl']);
     expect(device.getChildEndpoints().length).toBe(0);
 
     expect(await addDevice(aggregator, device)).toBe(true);
@@ -899,7 +886,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource']);
-    expect(device.getAllClusterServerNames()).toEqual(expectedClusterNames(['descriptor', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource']));
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'bridgedDeviceBasicInformation', 'powerSource']);
     expect(device.getChildEndpoints().length).toBe(1);
 
     // Verify child endpoint exists and retains its clusters
@@ -953,9 +940,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource', 'Fan']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames(['descriptor', 'matterbridge', 'fanControl', 'bridgedDeviceBasicInformation', 'identify', 'groups', 'powerSource']),
-    );
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'fanControl', 'bridgedDeviceBasicInformation', 'identify', 'groups', 'powerSource']);
     expect(device.getChildEndpoints().length).toBe(0);
 
     expect(await aggregator.add(device)).toBe(device);
@@ -998,7 +983,7 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get().clusterServersIds).toHaveLength(1);
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(2); // OnOff and BridgedDeviceBasicInformation
 
-    expect(device.getAllClusterServerNames()).toHaveLength(expectIndexClusterServer ? 11 : 10); // ["descriptor", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
+    expect(device.getAllClusterServerNames()).toHaveLength(11); // ["descriptor", "index", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
     expect(device.hasClusterServer(BridgedDeviceBasicInformation.id)).toBeTruthy();
     expect(device.hasClusterServer(Descriptor.id)).toBeTruthy();
     expect(device.hasClusterServer(PowerSource.id)).toBeTruthy();
@@ -1041,7 +1026,7 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get().clusterServersIds).toHaveLength(1);
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(2); // OnOff and BridgedDeviceBasicInformation
 
-    expect(device.getAllClusterServerNames()).toHaveLength(expectIndexClusterServer ? 11 : 10); // ["descriptor", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
+    expect(device.getAllClusterServerNames()).toHaveLength(11); // ["descriptor", "index", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
     expect(device.hasClusterServer(BridgedDeviceBasicInformation.id)).toBeTruthy();
     expect(device.hasClusterServer(Descriptor.id)).toBeTruthy();
     expect(device.hasClusterServer(PowerSource.id)).toBeTruthy();
@@ -1082,7 +1067,7 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get().clusterServersIds).toHaveLength(1);
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(2); // OnOff and BridgedDeviceBasicInformation
 
-    expect(device.getAllClusterServerNames()).toHaveLength(expectIndexClusterServer ? 11 : 10); // ["descriptor", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
+    expect(device.getAllClusterServerNames()).toHaveLength(11); // ["descriptor", "index", "matterbridge", "onOff", "bridgedDeviceBasicInformation", "powerSource", "identify", "groups", "scenesManagement", "levelControl", "colorControl"]
     expect(device.hasClusterServer(BridgedDeviceBasicInformation.id)).toBeTruthy();
     expect(device.hasClusterServer(Descriptor.id)).toBeTruthy();
     expect(device.hasClusterServer(PowerSource.id)).toBeTruthy();
@@ -1189,21 +1174,20 @@ describe('MutableDevice', () => {
     expect(mutableDevice.get().clusterServersObjs).toHaveLength(1); // BridgedDeviceBasicInformation
     expect(mutableDevice.get().commandHandlers).toHaveLength(1);
     expect(mutableDevice.get().subscribeHandlers).toHaveLength(1);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames([
-        'descriptor',
-        'matterbridge',
-        'bridgedDeviceBasicInformation',
-        'powerSource',
-        'identify',
-        'groups',
-        'scenesManagement',
-        'onOff',
-        'levelControl',
-        'colorControl',
-        'fixedLabel',
-      ]),
-    );
+    expect(device.getAllClusterServerNames()).toEqual([
+      'descriptor',
+      'index',
+      'matterbridge',
+      'bridgedDeviceBasicInformation',
+      'powerSource',
+      'identify',
+      'groups',
+      'scenesManagement',
+      'onOff',
+      'levelControl',
+      'colorControl',
+      'fixedLabel',
+    ]);
     expect(device.hasClusterServer(Descriptor.id)).toBeTruthy();
     expect(device.hasClusterServer(BridgedDeviceBasicInformation.id)).toBeTruthy();
     expect(device.hasClusterServer(PowerSource.id)).toBeTruthy();
@@ -1291,9 +1275,17 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'OnOffLight', 'PowerSource']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames(['descriptor', 'matterbridge', 'onOff', 'bridgedDeviceBasicInformation', 'powerSource', 'identify', 'groups', 'scenesManagement']),
-    );
+    expect(device.getAllClusterServerNames()).toEqual([
+      'descriptor',
+      'index',
+      'matterbridge',
+      'onOff',
+      'bridgedDeviceBasicInformation',
+      'powerSource',
+      'identify',
+      'groups',
+      'scenesManagement',
+    ]);
     expect(device.getChildEndpoints().length).toBe(0);
 
     await addDevice(aggregator, device);
@@ -1330,18 +1322,17 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource', 'TemperatureSensor', 'HumiditySensor', 'PressureSensor']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames([
-        'descriptor',
-        'matterbridge',
-        'powerSource',
-        'bridgedDeviceBasicInformation',
-        'identify',
-        'temperatureMeasurement',
-        'relativeHumidityMeasurement',
-        'pressureMeasurement',
-      ]),
-    );
+    expect(device.getAllClusterServerNames()).toEqual([
+      'descriptor',
+      'index',
+      'matterbridge',
+      'powerSource',
+      'bridgedDeviceBasicInformation',
+      'identify',
+      'temperatureMeasurement',
+      'relativeHumidityMeasurement',
+      'pressureMeasurement',
+    ]);
     expect(device.getChildEndpoints().length).toBe(0);
     // setDebug(false);
 
@@ -1387,9 +1378,16 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'PowerSource', 'HumiditySensor', 'PressureSensor']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames(['descriptor', 'matterbridge', 'powerSource', 'bridgedDeviceBasicInformation', 'identify', 'relativeHumidityMeasurement', 'pressureMeasurement']),
-    );
+    expect(device.getAllClusterServerNames()).toEqual([
+      'descriptor',
+      'index',
+      'matterbridge',
+      'powerSource',
+      'bridgedDeviceBasicInformation',
+      'identify',
+      'relativeHumidityMeasurement',
+      'pressureMeasurement',
+    ]);
     expect(device.getChildEndpoints().length).toBe(2);
 
     // Verify temperature endpoint exists and retains its clusters
@@ -1514,9 +1512,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode', 'OnOffLight']);
-    expect(device.getAllClusterServerNames()).toEqual(
-      expectedClusterNames(['descriptor', 'matterbridge', 'bridgedDeviceBasicInformation', 'identify', 'groups', 'scenesManagement', 'onOff']),
-    );
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'bridgedDeviceBasicInformation', 'identify', 'groups', 'scenesManagement', 'onOff']);
 
     // Verify child endpoint exists and retains its clusters
     const childEndpoint = mutableDevice.getEndpoint('child1');
@@ -1550,7 +1546,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode']);
-    expect(device.getAllClusterServerNames()).toEqual(expectedClusterNames(['descriptor', 'matterbridge', 'bridgedDeviceBasicInformation', 'onOff']));
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'bridgedDeviceBasicInformation', 'onOff']);
 
     // Verify child endpoint exists and retains its clusters
     const childEndpoint = mutableDevice.getEndpoint('child1');
@@ -1592,7 +1588,7 @@ describe('MutableDevice', () => {
 
     // Verify main endpoint
     expect(Array.from(device.deviceTypes.values()).map((d) => d.name)).toEqual(['BridgedNode']);
-    expect(device.getAllClusterServerNames()).toEqual(expectedClusterNames(['descriptor', 'matterbridge', 'onOff', 'bridgedDeviceBasicInformation']));
+    expect(device.getAllClusterServerNames()).toEqual(['descriptor', 'index', 'matterbridge', 'onOff', 'bridgedDeviceBasicInformation']);
 
     // Verify child endpoint exists and retains its clusters
     const childEndpoint = mutableDevice.getEndpoint('child1');

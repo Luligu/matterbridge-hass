@@ -209,9 +209,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     super(matterbridge, log, config);
 
     // Verify that Matterbridge is the correct version
-    if (typeof this.verifyMatterbridgeVersion !== 'function' || !this.verifyMatterbridgeVersion('3.11.7')) {
+    if (typeof this.verifyMatterbridgeVersion !== 'function' || !this.verifyMatterbridgeVersion('3.11.8')) {
       throw new Error(
-        `This plugin requires Matterbridge version >= "3.11.7". Please update Matterbridge from ${this.matterbridge.matterbridgeVersion} to the latest version in the frontend.`,
+        `This plugin requires Matterbridge version >= "3.11.8". Please update Matterbridge from ${this.matterbridge.matterbridgeVersion} to the latest version in the frontend.`,
       );
     }
 
@@ -233,6 +233,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.config.splitByLabel = isValidString(this.config.splitByLabel) ? this.config.splitByLabel : '';
     this.config.splitNameStrategy =
       isValidString(this.config.splitNameStrategy, 10) && ['Entity name', 'Friendly name'].includes(this.config.splitNameStrategy) ? this.config.splitNameStrategy : 'Entity name';
+    // New installations get Matter from the packaged config. Preserve the layout of older configs without a strategy.
     this.config.controllerStrategy =
       isValidString(this.config.controllerStrategy, 5) && ['Merge', 'Matter'].includes(this.config.controllerStrategy) ? this.config.controllerStrategy : 'Merge';
     this.config.autoRoomPrefix = isValidBoolean(this.config.autoRoomPrefix) ? this.config.autoRoomPrefix : false;
