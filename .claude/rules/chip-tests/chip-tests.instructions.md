@@ -1,5 +1,5 @@
 ---
-description: 'How the CHIP conformance test harness works for a Matterbridge plugin v.1.0.1'
+description: 'How the CHIP conformance test harness works for a Matterbridge plugin v.1.0.2'
 paths:
   - 'chipTests.json'
   - 'chipTests.md'

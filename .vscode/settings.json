@@ -1,4 +1,4 @@
-// VS Code settings v.1.0.21
+// VS Code settings v.1.0.22
 {
   "eslint.enable": false,
   "prettier.enable": false,
@@ -56,9 +56,14 @@
     "www.rfc-editor.org": true,
     "www.ietf.org": true
   },
-  "chat.permissions.default": "autoApprove", // Automatically approve permissions by default.
+  "chat.defaultConfiguration": {
+    // Use interactive and assisted mode for chat agents.
+    "mode": "interactive",
+    "approvals": "assisted"
+  },
   "chat.agent.sandbox.enabled": "on", // Run agent commands in the sandbox.
   "chat.agent.sandbox.network.allowLocalNetwork": true, // Allow sandboxed commands to access the local network.
+  "chat.agent.sandbox.allowUnsandboxedCommands": true, // If the command can't run inside the sandbox, the agent can request Allow Outside Sandbox execution.
   "chat.tools.terminal.autoApprove": {
     // Denied: raw tool invocations must go through the npm scripts (AGENTS.md hard rule).
     "npx tsc": false,

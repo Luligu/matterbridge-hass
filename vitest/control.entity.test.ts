@@ -21,17 +21,9 @@ import { ColorControl, LevelControl, OnOff } from 'matterbridge/matter/clusters'
 
 import { addControlEntity } from '../src/control.entity.js';
 import { hassCommandConverter, hassDomainConverter, hassSubscribeConverter } from '../src/converters.js';
+import { type HassConfig, type HassEntity, type HassState, MediaPlayerEntityFeature, MediaPlayerService, UnitOfTemperature, VacuumEntityFeature } from '../src/haTypes.js';
 import { generateEntity, generateState } from '../src/helpers.js';
-import {
-  type HassConfig,
-  type HassEntity,
-  type HassState,
-  HomeAssistant,
-  MediaPlayerEntityFeature,
-  MediaPlayerService,
-  UnitOfTemperature,
-  VacuumEntityFeature,
-} from '../src/homeAssistant.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { MutableDevice } from '../src/mutableDevice.js';
 
 function createMockMutableDevice(): MutableDevice {

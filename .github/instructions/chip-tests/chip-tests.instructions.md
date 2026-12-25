@@ -1,5 +1,5 @@
 ---
-name: 'CHIP Conformance Test Harness v.1.0.1'
+name: 'CHIP Conformance Test Harness v.1.0.2'
 description: 'How the CHIP conformance test harness works for a Matterbridge plugin'
 applyTo: 'chipTests.json, chipTests.md, chipTests.log, chipTestsSummary.log, scripts/run-chip-test.mjs, .github/workflows/chip-tests.yml'
 ---

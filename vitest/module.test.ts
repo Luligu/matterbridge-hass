@@ -51,7 +51,8 @@ import {
 } from 'matterbridge/test-utils/vitest';
 import { wait } from 'matterbridge/utils';
 
-import { type HassArea, type HassConfig, type HassDevice, type HassEntity, type HassLabel, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
@@ -142,7 +143,7 @@ describe('HassPlatform', () => {
       osRelease: 'xx.xx.xx.xx.xx.xx',
       nodeVersion: '22.1.10',
     },
-    matterbridgeVersion: '3.11.0',
+    matterbridgeVersion: '3.11.7',
     log,
     addBridgedEndpoint: vi.fn(async (pluginName: string, device: MatterbridgeEndpoint) => {
       console.log(`Mocked Matterbridge.addBridgedEndpoint: ${pluginName} ${device.name}`);
@@ -213,6 +214,7 @@ describe('HassPlatform', () => {
       haPlatform.ha.connected = true;
       haPlatform.ha.hassConfig = {} as HassConfig;
       haPlatform.ha.hassServices = {};
+      haPlatform.ha.dataFetched = true;
       haPlatform.ha.hassDevices.clear();
       haPlatform.ha.hassEntities.clear();
       haPlatform.ha.hassStates.clear();
@@ -312,6 +314,7 @@ describe('HassPlatform', () => {
       discardConfigCategory: false,
       discardDiagnosticCategory: false,
       virtualControlLabel: '',
+      subscribeExportedEntitiesOnly: false,
       debug: false,
       unregisterOnShutdown: false,
     });
@@ -349,6 +352,7 @@ describe('HassPlatform', () => {
       discardConfigCategory: true,
       discardDiagnosticCategory: true,
       virtualControlLabel: 'Virtual',
+      subscribeExportedEntitiesOnly: true,
       debug: true,
       unregisterOnShutdown: true,
     } as HomeAssistantPlatformConfig;
@@ -376,7 +380,7 @@ describe('HassPlatform', () => {
   });
 
   it('should not initialize platform with wrong version', () => {
-    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.0".');
+    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.7".');
   });
 
   it('should validate with white and black list', () => {
@@ -965,6 +969,53 @@ describe('HassPlatform', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Labels received from Home Assistant`);
   });
 
+  it('should subscribe only to the exported entities with subscribeExportedEntitiesOnly', async () => {
+    const subscribeEntitiesSpy = vi.spyOn(HomeAssistant.prototype, 'subscribeEntities').mockImplementation(async (entityIds: string[]) => {
+      console.log(`Mocked HomeAssistant.subscribeEntities: ${entityIds.join(', ')}`);
+      return Promise.resolve(16);
+    });
+    haPlatform.config.subscribeExportedEntitiesOnly = true;
+
+    // First connection: the exported entities are not known yet, so only the config and registry events are subscribed
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(subscribeSpy).toHaveBeenCalledTimes(5);
+    for (const event of ['core_config_updated', 'device_registry_updated', 'entity_registry_updated', 'area_registry_updated', 'label_registry_updated']) {
+      expect(subscribeSpy).toHaveBeenCalledWith(event);
+    }
+    expect(subscribeEntitiesSpy).not.toHaveBeenCalled();
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to Home Assistant events successfully with id 15`);
+
+    // Reconnection: the exported entities are known
+    vi.clearAllMocks();
+    haPlatform.endpointNames.set('switch.exported', '');
+    haPlatform.endpointNames.set('light.exported', 'light.exported');
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(subscribeSpy).toHaveBeenCalledTimes(5);
+    expect(subscribeEntitiesSpy).toHaveBeenCalledWith(['switch.exported', 'light.exported']);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to the state changes of 2 exported entities with id 16`);
+
+    // The subscription of the exported entities fails
+    vi.clearAllMocks();
+    subscribeEntitiesSpy.mockImplementationOnce(async () => Promise.reject(new Error('Subscribe entities failed')));
+    haPlatform.ha.emit('connected', '2024.09.1');
+    await wait(100);
+    expect(loggerErrorSpy).toHaveBeenCalledWith(`Error subscribing to the state changes of the exported entities: Subscribe entities failed`);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Subscribed to Home Assistant events successfully with id 15`);
+
+    // onStart subscribes to the exported entities once they are known (none here)
+    vi.clearAllMocks();
+    haPlatform.endpointNames.clear();
+    await haPlatform.onStart('Test reason');
+    expect(subscribeEntitiesSpy).not.toHaveBeenCalled();
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`No exported entities: not subscribing to state changes`);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Platform ${mockConfig.name} started successfully`);
+
+    haPlatform.config.subscribeExportedEntitiesOnly = false;
+    subscribeEntitiesSpy.mockRestore();
+  });
+
   it('should not register any devices and individual entities with label filter name', async () => {
     expect(haPlatform).toBeDefined();
 
@@ -980,11 +1031,11 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'not existing';
 
     haPlatform.ha.emit('areas', Array.from(haPlatform.ha.hassAreas.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Area "not existing" not found in Home Assistant. Filter by area will discard all devices and entities.`);
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Label "not existing" not found in Home Assistant. Filter by label will discard all devices and entities.`);
     vi.clearAllMocks();
 
@@ -994,12 +1045,12 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('areas', Array.from(haPlatform.ha.hassAreas.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by area: ${CYAN}Living Room${nf}`);
     vi.clearAllMocks();
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
 
     // Reset configuration and filters to test filter on device
@@ -1010,7 +1061,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
     vi.clearAllMocks();
 
@@ -1029,7 +1080,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
     vi.clearAllMocks();
 
@@ -1694,7 +1745,7 @@ describe('HassPlatform', () => {
     await haPlatform.registerDevice(mbdevice);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    // await wait(100); // Allow async event handling to complete
 
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Device "${CYAN}${device.name}${wr}" already exists as a registered device. Please change the name in Home Assistant`);
 
@@ -1715,7 +1766,7 @@ describe('HassPlatform', () => {
     // for (const state of mockData.states) if (haPlatform.ha.hassEntities.has(state.entity_id)) haPlatform.ha.hassStates.set(state.entity_id, state);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    // await wait(100); // Allow async event handling to complete
 
     expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`state not found. Skipping...`));
   });
@@ -1963,7 +2014,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Matterbridge select';
     haPlatform.ha.hassLabels.set('matterbridge_select', { label_id: 'matterbridge_select', name: 'Matterbridge select' } as any);
     haPlatform.ha.emit('labels', [{ label_id: 'matterbridge_select', name: 'Matterbridge select' }] as HassLabel[]);
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
 
     haPlatform.ha.hassLabels.set('split', { label_id: 'split', name: 'Split' } as HassLabel);
     haPlatform.config.splitByLabel = 'Split';
@@ -3298,7 +3349,7 @@ describe('HassPlatform', () => {
     haPlatform.ha.hassStates.set(motionSensorOccupancyEntityState.entity_id, motionSensorOccupancyEntityState as unknown as HassState);
 
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Configuring platform ${mockConfig.name}...`);
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Platform ${mockConfig.name} configured successfully`);
     expect(loggerDebugSpy).not.toHaveBeenCalledWith(expect.stringContaining(`Configuring state`));
@@ -3318,7 +3369,7 @@ describe('HassPlatform', () => {
     haPlatform.endpointNames.set(contactSensorEntity.entity_id, contactSensorEntity.entity_id);
     haPlatform.endpointNames.set(motionSensorOccupancyEntity.entity_id, motionSensorOccupancyEntity.entity_id);
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Configuring platform ${mockConfig.name}...`);
     expect(loggerErrorSpy).toHaveBeenCalledWith(`Error configuring platform ${idn}${mockConfig.name}${rs}${er}: Test error`);
   });
