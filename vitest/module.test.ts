@@ -51,7 +51,8 @@ import {
 } from 'matterbridge/test-utils/vitest';
 import { wait } from 'matterbridge/utils';
 
-import { type HassArea, type HassConfig, type HassDevice, type HassEntity, type HassLabel, type HassServices, type HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HassArea, HassConfig, HassDevice, HassEntity, HassLabel, HassServices, HassState } from '../src/haTypes.js';
+import { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform as HomeAssistantPlatformType, HomeAssistantPlatformConfig } from '../src/module.js';
 import { MutableDevice } from '../src/mutableDevice.js';
 
@@ -125,7 +126,8 @@ async function executeOnCommand(device: MatterbridgeEndpoint, reverts: boolean):
 describe('HassPlatform', () => {
   let haPlatform: HomeAssistantPlatformType;
 
-  const mockConfig: HomeAssistantPlatformConfig = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.config.json'), 'utf-8'));
+  const defaultConfig: HomeAssistantPlatformConfig = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.config.json'), 'utf-8'));
+  const mockConfig: HomeAssistantPlatformConfig = { ...defaultConfig, controllerStrategy: 'Merge' };
   mockConfig.token = 'long-lived token'; // Replace with a valid long-lived token for actual testing
 
   const mockData = readMockHomeAssistantFile();
@@ -142,7 +144,7 @@ describe('HassPlatform', () => {
       osRelease: 'xx.xx.xx.xx.xx.xx',
       nodeVersion: '22.1.10',
     },
-    matterbridgeVersion: '3.11.0',
+    matterbridgeVersion: '3.11.8',
     log,
     addBridgedEndpoint: vi.fn(async (pluginName: string, device: MatterbridgeEndpoint) => {
       console.log(`Mocked Matterbridge.addBridgedEndpoint: ${pluginName} ${device.name}`);
@@ -213,6 +215,7 @@ describe('HassPlatform', () => {
       haPlatform.ha.connected = true;
       haPlatform.ha.hassConfig = {} as HassConfig;
       haPlatform.ha.hassServices = {};
+      haPlatform.ha.dataFetched = true;
       haPlatform.ha.hassDevices.clear();
       haPlatform.ha.hassEntities.clear();
       haPlatform.ha.hassStates.clear();
@@ -242,9 +245,13 @@ describe('HassPlatform', () => {
     // logKeepAlives(log);
   });
 
-  it('should return an instance of HomeAssistantPlatform', async () => {
-    haPlatform = initializePlugin(matterbridge, log, mockConfig);
+  it('should use Matter when initializing a new installation', async () => {
+    const schema = JSON.parse(fs.readFileSync(path.join('.', 'matterbridge-hass.schema.json'), 'utf-8'));
+    expect(schema.properties.controllerStrategy.default).toBe('Matter');
+    expect(defaultConfig.controllerStrategy).toBe('Matter');
+    haPlatform = initializePlugin(matterbridge, log, { ...defaultConfig, token: mockConfig.token });
     expect(haPlatform).toBeInstanceOf(HomeAssistantPlatform);
+    expect(haPlatform.config.controllerStrategy).toBe('Matter');
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Initializing platform ${mockConfig.name}...`);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Platform ${mockConfig.name} initialized successfully`);
   });
@@ -281,7 +288,7 @@ describe('HassPlatform', () => {
     snackbarSpy.mockRestore();
   });
 
-  it('should set the default values for a config missing the new properties', async () => {
+  it('should preserve Merge when an older config lacks the controller strategy', async () => {
     const snackbarSpy = vi.spyOn(HomeAssistantPlatform.prototype, 'wssSendSnackbarMessage').mockImplementation(() => {});
     const platform = new HomeAssistantPlatform(matterbridge, log, { name: 'matterbridge-hass', type: 'DynamicPlatform', version: '1.0.0' } as HomeAssistantPlatformConfig);
     expect(platform.onboarding).toBe(true);
@@ -362,6 +369,7 @@ describe('HassPlatform', () => {
     mockConfig.host = 'http://homeassistant.local:8123';
     mockConfig.token = 'long-lived token';
     haPlatform = new HomeAssistantPlatform(matterbridge, log, mockConfig);
+    expect(haPlatform.config.controllerStrategy).toBe('Merge');
     haPlatform.dryRun = true; // Set dryRun to true to skip validation
     // @ts-expect-error - setMatterNode is intentionally private
     haPlatform.setMatterNode?.(matterbridge.addBridgedEndpoint, matterbridge.removeBridgedEndpoint, matterbridge.removeAllBridgedEndpoints, matterbridge.addVirtualEndpoint);
@@ -376,7 +384,7 @@ describe('HassPlatform', () => {
   });
 
   it('should not initialize platform with wrong version', () => {
-    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.0".');
+    expect(() => new HomeAssistantPlatform({ ...matterbridge, matterbridgeVersion: '3.8.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.8".');
   });
 
   it('should validate with white and black list', () => {
@@ -980,11 +988,11 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'not existing';
 
     haPlatform.ha.emit('areas', Array.from(haPlatform.ha.hassAreas.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Area "not existing" not found in Home Assistant. Filter by area will discard all devices and entities.`);
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Label "not existing" not found in Home Assistant. Filter by label will discard all devices and entities.`);
     vi.clearAllMocks();
 
@@ -994,12 +1002,12 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('areas', Array.from(haPlatform.ha.hassAreas.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by area: ${CYAN}Living Room${nf}`);
     vi.clearAllMocks();
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
 
     // Reset configuration and filters to test filter on device
@@ -1010,7 +1018,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
     vi.clearAllMocks();
 
@@ -1029,7 +1037,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Label 1';
 
     haPlatform.ha.emit('labels', Array.from(haPlatform.ha.hassLabels.values()));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
     expect(loggerNoticeSpy).toHaveBeenCalledWith(`Filtering by label: ${CYAN}Label 1${nf}`);
     vi.clearAllMocks();
 
@@ -1694,7 +1702,7 @@ describe('HassPlatform', () => {
     await haPlatform.registerDevice(mbdevice);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    // await wait(100); // Allow async event handling to complete
 
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Device "${CYAN}${device.name}${wr}" already exists as a registered device. Please change the name in Home Assistant`);
 
@@ -1715,7 +1723,7 @@ describe('HassPlatform', () => {
     // for (const state of mockData.states) if (haPlatform.ha.hassEntities.has(state.entity_id)) haPlatform.ha.hassStates.set(state.entity_id, state);
 
     await haPlatform.onStart('Test reason');
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    // await wait(100); // Allow async event handling to complete
 
     expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`state not found. Skipping...`));
   });
@@ -1963,7 +1971,7 @@ describe('HassPlatform', () => {
     haPlatform.config.filterByLabel = 'Matterbridge select';
     haPlatform.ha.hassLabels.set('matterbridge_select', { label_id: 'matterbridge_select', name: 'Matterbridge select' } as any);
     haPlatform.ha.emit('labels', [{ label_id: 'matterbridge_select', name: 'Matterbridge select' }] as HassLabel[]);
-    await new Promise((resolve) => setTimeout(resolve, 100)); // Allow async event handling to complete
+    await wait(100); // Allow async event handling to complete
 
     haPlatform.ha.hassLabels.set('split', { label_id: 'split', name: 'Split' } as HassLabel);
     haPlatform.config.splitByLabel = 'Split';
@@ -3298,7 +3306,7 @@ describe('HassPlatform', () => {
     haPlatform.ha.hassStates.set(motionSensorOccupancyEntityState.entity_id, motionSensorOccupancyEntityState as unknown as HassState);
 
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Configuring platform ${mockConfig.name}...`);
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Platform ${mockConfig.name} configured successfully`);
     expect(loggerDebugSpy).not.toHaveBeenCalledWith(expect.stringContaining(`Configuring state`));
@@ -3318,7 +3326,7 @@ describe('HassPlatform', () => {
     haPlatform.endpointNames.set(contactSensorEntity.entity_id, contactSensorEntity.entity_id);
     haPlatform.endpointNames.set(motionSensorOccupancyEntity.entity_id, motionSensorOccupancyEntity.entity_id);
     await haPlatform.onConfigure();
-    // await new Promise((resolve) => setTimeout(resolve, 100)); // Wait for async updateHandler operations to complete
+    // await wait(100); // Wait for async updateHandler operations to complete
     expect(loggerInfoSpy).toHaveBeenCalledWith(`Configuring platform ${mockConfig.name}...`);
     expect(loggerErrorSpy).toHaveBeenCalledWith(`Error configuring platform ${idn}${mockConfig.name}${rs}${er}: Test error`);
   });

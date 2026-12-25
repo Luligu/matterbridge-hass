@@ -1316,8 +1316,7 @@ export class MutableDevice {
       // Add the subscribe handlers
       for (const subscribeHandler of mainDevice.subscribeHandlers) {
         if (mainDevice.endpoint.hasAttributeServer(subscribeHandler.clusterId, subscribeHandler.attribute))
-          // TODO: remove when require matterbridge 3.8.1 or higher
-          void mainDevice.endpoint.subscribeAttribute(
+          mainDevice.endpoint.subscribeAttribute(
             subscribeHandler.clusterId,
             subscribeHandler.attribute,
             (newValue: unknown, oldValue: unknown, context: ActionContext) => {

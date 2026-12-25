@@ -1,7 +1,7 @@
 # <img src="https://matterbridge.io/assets/matterbridge.svg" alt="Matterbridge Logo" width="64px" height="64px">&nbsp;&nbsp;&nbsp;Matterbridge hass plugin changelog
 
 [![npm version](https://img.shields.io/npm/v/matterbridge-hass.svg)](https://www.npmjs.com/package/matterbridge-hass)
-[![npm downloads](https://img.shields.io/npm/dt/matterbridge-hass.svg)](https://www.npmjs.com/package/matterbridge-hass)
+[![npm downloads](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/Luligu/b21088ab9c9f2b119b42c33f0fef218d/raw/npm-matterbridge-hass.json)](https://www.npmjs.com/package/matterbridge-hass)
 [![Docker Version](https://img.shields.io/docker/v/luligu/matterbridge/latest?label=docker%20version)](https://hub.docker.com/r/luligu/matterbridge)
 [![Docker Pulls](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/Luligu/b21088ab9c9f2b119b42c33f0fef218d/raw/docker.json)](https://hub.docker.com/r/luligu/matterbridge)
 ![Node.js CI](https://github.com/Luligu/matterbridge-hass/actions/workflows/build.yml/badge.svg)
@@ -25,6 +25,62 @@ If you like this project and find it useful, please consider giving it a star on
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
 ---
+
+## [1.7.2] - 2026-12-25
+
+### Breaking changes
+
+- [matterbridge]: Require matterbridge v.3.11.8.
+
+### Added
+
+- [light]: Forward Matter `Step` and `StepWithOnOff` commands to Home Assistant lights for relative dimming. A plain `Step` leaves an off light off. Thanks alhazmy13 (https://github.com/Luligu/matterbridge-hass/pull/276).
+- [light]: Turn off the light when `StepWithOnOff` steps down to `MinLevel`, and turn on an off light at the calculated brightness when the target is above `MinLevel`.
+- [light]: Apply brightness and color updates received while the light was off on the next turn-on only when the command's effective `ExecuteIfOff` setting allowed the update.
+
+### Changed
+
+- [controllerStrategy]: Default to `Matter` for new installations and preserve the endpoint layout on upgrade.
+- [homeAssistant]: Double the default response timeout from 5 to 10 seconds.
+- [homeAssistant]: `fetch()` takes an optional timeout and returns `Promise<T>` (default `unknown`) instead of `Promise<any>`.
+- [homeAssistant]: Extract Home Assistant types, enums, and constants into `src/haTypes.ts`.
+- [scripts]: Update `scripts/downloads.mjs` to v.2.3.0.
+- [workflows]: Add `.github/workflows/badges.yml`, skipped when the `GIST_ID` variable or the `GIST_TOKEN` secret is not set.
+- [scripts]: Update `scripts/badges.mjs` to v.1.0.2.
+- [agents]: Update `AGENTS.md` to v.1.0.16.
+- [package]: Bump `oxfmt` to v.0.84.0.
+- [package]: Bump `oxlint` to v.1.99.0.
+- [agents]: Update `.agents/README.md` to v.1.0.9.
+- [vscode]: Update `.vscode/settings.json` to v.1.0.23.
+- [config]: Update `SHARED-AGENTS.md` to v.1.0.3.
+- [config]: Update `src/module.ts`.
+- [agents]: Add `.agents/skills/chip-tool/SKILL.md`, `.claude/skills/chip-tool/SKILL.md` and `.github/skills/chip-tool/SKILL.md` v.1.0.0.
+- [agents]: Add `.agents/skills/chip-tool/scripts/preflight.mjs`.
+- [package]: Bump `ws` to v.8.23.4.
+- [package]: Bump `@types/node` to v.26.6.12.
+- [agents]: Update `.agents/rules/chip-tests.instructions.md`, `.claude/rules/chip-tests/chip-tests.instructions.md` and `.github/instructions/chip-tests/chip-tests.instructions.md` to v.1.0.2.
+- [package]: Bump `oxlint-tsgolint` to v.7.1.2000.
+- [package]: Bump `typescript` to v.7.1.2.
+- [agents]: Update `.agents/rules/testing.instructions.md`, `.claude/rules/testing/testing.instructions.md` and `.github/instructions/testing/testing.instructions.md` to v.1.0.9.
+- [agents]: Update `.claude/settings.json` to v.1.0.13.
+- [codex]: Update `.codex/config.toml` to v.1.0.10.
+- [config]: Update `.github/agents/matterbridge-no-delegate.agent.md` to v.1.0.1.
+- [config]: Update `.github/agents/matterbridge-orchestrator.agent.md` to v.1.0.2.
+- [agents]: Remove `.github/copilot-instructions.md`.
+- [vscode]: Update `.vscode/extensions.json` to v.1.0.6.
+- [agents]: Remove `CLAUDE.md`.
+- [agents]: Remove `GEMINI.md`.
+- [styleguide]: Update `STYLEGUIDE.md` to v.1.2.0.
+- [config]: Update `src/homeAssistant.ts`.
+
+### Fixed
+
+- [homeAssistant]: Make up to 3 attempts for each initial data request, with a growing timeout, so a single slow request no longer leaves the bridge offline. Thanks ajplotkin (https://github.com/Luligu/matterbridge-hass/issues/274) and wycats (https://github.com/Luligu/matterbridge-hass/pull/252).
+- [homeAssistant]: `fetchData()` now throws when a request fails, so the plugin no longer logs success and subscribes after a partial fetch.
+- [platform]: Wait for all the initial data (devices, entities, states, areas and labels) before starting, so the bridge never starts with missing entities.
+- [smokeCoAlarm]: Skip the `unknown` state of `smoke` and `carbon_monoxide` binary_sensors, so a transient `unknown` state from Home Assistant doesn't clear an active alarm. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 
 ## [1.7.1] - 2026-11-28
 

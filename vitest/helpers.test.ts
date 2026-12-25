@@ -4,6 +4,7 @@
  * @author Luca Liguori
  */
 
+import type { HassArea, HassDevice, HassEntity, HassLabel, HassState } from '../src/haTypes.js';
 import {
   createUniqueId,
   entityHasLabel,
@@ -29,7 +30,7 @@ import {
   truncateUtf8,
   utf8ByteLength,
 } from '../src/helpers.js';
-import type { HassArea, HassDevice, HassEntity, HassLabel, HassState, HomeAssistant } from '../src/homeAssistant.js';
+import type { HomeAssistant } from '../src/homeAssistant.js';
 import type { HomeAssistantPlatform } from '../src/module.js';
 
 function createHomeAssistant(): HomeAssistant {
