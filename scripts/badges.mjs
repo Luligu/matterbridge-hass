@@ -1,6 +1,6 @@
 /**
  * badges.mjs
- * Version: 1.0.1
+ * Version: 1.0.2
  *
  * Updates the shields.io endpoint badge (npm-<package name>.json) stored in a GitHub gist with the
  * all-time npm downloads of the package in ../package.json, formatted with one decimal (e.g. 1.1M).
@@ -45,7 +45,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const scriptVersion = '1.0.1';
+const scriptVersion = '1.0.2';
 
 /**
  * Get the name of the gist file holding the endpoint badge of a package: `npm-<package name>.json`,
@@ -174,16 +174,18 @@ function badge(label, count) {
 }
 
 /**
- * Overwrite files of a gist.
+ * Update the badge files, retrying HTTP 409 conflicts when repositories write to the same gist concurrently.
  *
  * @param {string} gistId - Gist id.
  * @param {string} token - Token with the `gist` scope.
  * @param {Record<string, EndpointBadge>} files - Files to write, by filename.
  * @returns {Promise<void>}
+ * @throws {Error} If the update fails after five attempts or returns a different HTTP error.
  */
 async function updateGist(gistId, token, files) {
   const body = { files: Object.fromEntries(Object.entries(files).map(([filename, json]) => [filename, { content: JSON.stringify(json) + '\n' }])) };
-  const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+  const url = `https://api.github.com/gists/${encodeURIComponent(gistId)}`;
+  const options = {
     method: 'PATCH',
     headers: {
       'accept': 'application/vnd.github+json',
@@ -193,10 +195,21 @@ async function updateGist(gistId, token, files) {
       'x-github-api-version': '2022-11-28',
     },
     body: JSON.stringify(body),
-  });
-  if (!res.ok) {
+  };
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await fetch(url, options);
+    if (res.ok) return;
+
     const text = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status} updating gist ${gistId}\n${text.slice(0, 200)}`);
+    if (res.status !== 409 || attempt === maxAttempts) {
+      throw new Error(`HTTP ${res.status} updating gist ${gistId}\n${text.slice(0, 200)}`);
+    }
+
+    // Add jitter so competing repositories do not retry in lockstep.
+    const delay = Math.round(1000 * 2 ** (attempt - 1) * (1 + Math.random()));
+    console.warn(`HTTP 409 updating gist ${gistId}, retrying in ${delay}ms (attempt ${attempt + 1}/${maxAttempts})`);
+    await sleep(delay);
   }
 }
 

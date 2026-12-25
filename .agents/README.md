@@ -1,4 +1,4 @@
-# Shared agent instructions (v.1.0.8)
+# Shared agent instructions (v.1.0.9)
 
 This folder is the **single source of truth** for the instructions given to every coding agent used on this
 repository — OpenAI Codex, Claude Code, GitHub Copilot, Google Gemini / Antigravity and LM Studio Bionic. Each agent reads the same documents through its
@@ -60,17 +60,20 @@ Optional `scripts/`, `references/` and `assets/` subfolders are supported alongs
 
 For standalone chat or a coding agent using a model served by LM Studio or Ollama, see [Bionic, LM Studio and Ollama chat permissions](../SHARED-AGENTS.md#bionic-lm-studio-and-ollama-chat-permissions).
 
-|             | Codex                                      | Claude Code                                         | Copilot                                                                  | Gemini / Antigravity                                       | LM Studio Bionic                                           |
-| ----------- | ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------- |
-| Entry point | `AGENTS.md`                                | `CLAUDE.md` → `@AGENTS.md`                          | `AGENTS.md` natively, plus a link from `.github/copilot-instructions.md` | `GEMINI.md` → `@AGENTS.md` (and `AGENTS.md` natively)      | `AGENTS.md` from the working directory only                |
-| Rules       | listed in `AGENTS.md`, read on demand      | `.claude/rules/*` pointers, auto-loaded by `paths:` | `.github/instructions/*` pointers, auto-applied by `applyTo:`            | listed in `AGENTS.md` / `GEMINI.md`, read on demand        | listed in `AGENTS.md`, read on demand                      |
-| Skills      | discovered automatically, run with `$name` | `.claude/skills/*` → `/name`                        | `.github/skills/*` → `/name`                                             | discovered automatically from `.agents/skills/*` → `/name` | discovered automatically from `.agents/skills/*` → `@name` |
+|             | Codex                                      | Claude Code                                         | Copilot                                                       | Gemini / Antigravity                                       | LM Studio Bionic                                           |
+| ----------- | ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| Entry point | `AGENTS.md` — read natively                | `AGENTS.md` — read natively                         | `AGENTS.md` — read natively                                   | `AGENTS.md` — read natively                                | `AGENTS.md` — read natively from the working directory     |
+| Rules       | listed in `AGENTS.md`, read on demand      | `.claude/rules/*` pointers, auto-loaded by `paths:` | `.github/instructions/*` pointers, auto-applied by `applyTo:` | listed in `AGENTS.md`, read on demand                      | listed in `AGENTS.md`, read on demand                      |
+| Skills      | discovered automatically, run with `$name` | `.claude/skills/*` → `/name`                        | `.github/skills/*` → `/name`                                  | discovered automatically from `.agents/skills/*` → `/name` | discovered automatically from `.agents/skills/*` → `@name` |
 
-Codex, Gemini / Antigravity and LM Studio Bionic read `.agents/` natively — they scan `.agents/skills` from
-the working directory up to the repository root. Bionic also loads no global instruction file, so `AGENTS.md`
-asks it to read `~/.agents/AGENTS.md`. Copilot can also discover project skills in `.agents/skills/`,
-depending on the Copilot client. This repository supplies rule and skill mirrors in `.github/` for Copilot and
-`.claude/` for Claude Code. Each mirror file contains frontmatter and a pointer to the shared file.
+Every agent — Codex, Claude Code, GitHub Copilot, Gemini / Antigravity and LM Studio Bionic — reads `AGENTS.md`
+natively at the repository root; no `CLAUDE.md`, `GEMINI.md` or `.github/copilot-instructions.md` pointer files
+are needed. Codex, Gemini / Antigravity and LM Studio Bionic also read `.agents/` natively — they scan
+`.agents/skills` from the working directory up to the repository root. Bionic loads no global instruction file,
+so `AGENTS.md` asks it to read `~/.agents/AGENTS.md`. Copilot can also discover project skills in
+`.agents/skills/`, depending on the Copilot client. This repository supplies rule and skill mirrors in
+`.github/` for Copilot and `.claude/` for Claude Code. Each mirror file contains frontmatter and a pointer to
+the shared file.
 
 ```markdown
 ---
@@ -91,8 +94,8 @@ when the skill runs, and both also read the mirror's `description` to offer the 
 **A new rule:**
 
 1. Write `.agents/rules/<topic>.instructions.md` with a human-readable `name` and a `description` ending in `v.1.0.0` in its frontmatter.
-2. Add a bullet for it in `AGENTS.md` under _Additional Agent Guidance_ — Codex and Bionic have no
-   auto-loading, so a rule that is not listed there is invisible to them.
+2. Add a bullet for it in `AGENTS.md` under _Additional Agent Guidance_ — Codex, Gemini / Antigravity and
+   Bionic have no auto-loading, so a rule that is not listed there is invisible to them.
 3. Create the two pointer files, copying the frontmatter style of an existing pair and setting the
    `paths:` / `applyTo:` globs that should trigger it:
    - `.claude/rules/<topic>/<topic>.instructions.md`

@@ -364,7 +364,8 @@ export class HomeAssistant extends EventEmitter {
   connect(): Promise<string> {
     return new Promise((resolve, reject) => {
       if (this.connected) {
-        return reject(new Error('Already connected to Home Assistant'));
+        reject(new Error('Already connected to Home Assistant'));
+        return;
       }
 
       try {
@@ -393,7 +394,8 @@ export class HomeAssistant extends EventEmitter {
           };
           this.ws = new WebSocket(this.wsUrl + '/api/websocket', wsOptions);
         } else {
-          return reject(new Error(`Invalid WebSocket URL: ${this.wsUrl}. It must start with ws:// or wss://`));
+          reject(new Error(`Invalid WebSocket URL: ${this.wsUrl}. It must start with ws:// or wss://`));
+          return;
         }
 
         // Add the event listeners
@@ -414,7 +416,8 @@ export class HomeAssistant extends EventEmitter {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion typescript/no-base-to-string
             response = JSON.parse(event.data.toString()) as HassWebSocketResponse;
           } catch (error) {
-            return reject(new Error(`Error parsing WebSocket message: ${getErrorMessage(error)}`));
+            reject(new Error(`Error parsing WebSocket message: ${getErrorMessage(error)}`));
+            return;
           }
           // console.log(`Received WebSocket message:`, response);
           /* v8 ignore next */
@@ -443,13 +446,13 @@ export class HomeAssistant extends EventEmitter {
             // Start ping interval
             this.startPing();
             this.emit('connected', response.ha_version);
-            return resolve(response.ha_version);
+            resolve(response.ha_version);
           }
         };
       } catch (error) {
         const errorMessage = `WebSocket error connecting to Home Assistant: ${getErrorMessage(error)}`;
         this.log.debug(errorMessage);
-        return reject(new Error(errorMessage));
+        reject(new Error(errorMessage));
       }
     });
   }
@@ -596,7 +599,7 @@ export class HomeAssistant extends EventEmitter {
       } else {
         this.log.debug('Close websocket is not open, resolving...');
         cleanup();
-        return resolve();
+        resolve();
       }
     });
   }
@@ -712,10 +715,12 @@ export class HomeAssistant extends EventEmitter {
   fetch<T = unknown>(type: string, timeout: number = this.#responseTimeout): Promise<T> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
-        return reject(new Error('Fetch error: not connected to Home Assistant'));
+        reject(new Error('Fetch error: not connected to Home Assistant'));
+        return;
       }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        return reject(new Error('Fetch error: WebSocket not open'));
+        reject(new Error('Fetch error: WebSocket not open'));
+        return;
       }
 
       const requestId = this.requestId++;
@@ -736,10 +741,10 @@ export class HomeAssistant extends EventEmitter {
             this.ws?.removeEventListener('message', handleMessage);
             if (response.success) {
               // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-              return resolve(response.result as T);
+              resolve(response.result as T);
             } else {
               // console.error(`Fetch error:`, response);
-              return reject(new Error(response.error?.message));
+              reject(new Error(response.error?.message));
             }
           }
         } catch (error) {
@@ -773,10 +778,12 @@ export class HomeAssistant extends EventEmitter {
   subscribe(event?: string): Promise<number> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
-        return reject(new Error('Subscribe error: not connected to Home Assistant'));
+        reject(new Error('Subscribe error: not connected to Home Assistant'));
+        return;
       }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        return reject(new Error('Subscribe error: WebSocket not open'));
+        reject(new Error('Subscribe error: WebSocket not open'));
+        return;
       }
 
       const requestId = this.requestId++;
@@ -797,9 +804,9 @@ export class HomeAssistant extends EventEmitter {
             this.ws?.removeEventListener('message', handleMessage);
             if (response.success) {
               this.log.debug(`Subscribed successfully with id ${CYAN}${requestId}${db}`);
-              return resolve(response.id);
+              resolve(response.id);
             } else {
-              return reject(new Error(response.error?.message));
+              reject(new Error(response.error?.message));
             }
           }
         } catch (error) {
@@ -839,10 +846,12 @@ export class HomeAssistant extends EventEmitter {
   unsubscribe(subscriptionId: number): Promise<void> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
-        return reject(new Error('Unsubscribe error: not connected to Home Assistant'));
+        reject(new Error('Unsubscribe error: not connected to Home Assistant'));
+        return;
       }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        return reject(new Error('Unsubscribe error: WebSocket not open'));
+        reject(new Error('Unsubscribe error: WebSocket not open'));
+        return;
       }
 
       const requestId = this.requestId++;
@@ -863,9 +872,9 @@ export class HomeAssistant extends EventEmitter {
             this.ws?.removeEventListener('message', handleMessage);
             if (response.success) {
               this.log.debug(`Unsubscribed successfully with id ${CYAN}${requestId}${db}`);
-              return resolve();
+              resolve();
             } else {
-              return reject(new Error(response.error?.message));
+              reject(new Error(response.error?.message));
             }
           }
         } catch (error) {
@@ -906,10 +915,12 @@ export class HomeAssistant extends EventEmitter {
   callService(domain: string, service: string, entityId: string, serviceData: Record<string, HomeAssistantPrimitive> = {}): Promise<{ context: HassContext; response: unknown }> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
-        return reject(new Error('CallService error: not connected to Home Assistant'));
+        reject(new Error('CallService error: not connected to Home Assistant'));
+        return;
       }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        return reject(new Error('CallService error: WebSocket not open'));
+        reject(new Error('CallService error: WebSocket not open'));
+        return;
       }
 
       const requestId = this.requestId++;
@@ -928,9 +939,9 @@ export class HomeAssistant extends EventEmitter {
             clearTimeout(timer);
             this.ws?.removeEventListener('message', handleMessage);
             if (response.success) {
-              return resolve(response.result);
+              resolve(response.result);
             } else {
-              return reject(new Error(response.error?.message));
+              reject(new Error(response.error?.message));
             }
           }
         } catch (error) {

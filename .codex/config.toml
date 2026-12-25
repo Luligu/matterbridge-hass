@@ -1,11 +1,11 @@
-# Codex config v.1.0.8
+# Codex config v.1.0.10
 
 approval_policy = "on-request"
 approvals_reviewer = "auto_review"
 
 web_search = "live"
 
-default_permissions = "matterbridge_sandbox_restricted"
+default_permissions = ":workspace"
 
 [features]
 network_proxy = true
@@ -31,6 +31,13 @@ allow_local_binding = true
 "matterbridge.io" = "allow"
 "www.rfc-editor.org" = "allow"
 "www.ietf.org" = "allow"
+"hub.docker.com" = "allow"
+"auth.docker.io" = "allow"
+"registry-1.docker.io" = "allow"
+"production.cloudfront.docker.com" = "allow"
+
+[permissions.matterbridge_sandbox_restricted.network.unix_sockets]
+"/var/run/docker.sock" = "allow"
 
 [permissions.matterbridge_sandbox_restricted.filesystem]
 glob_scan_max_depth = 4
@@ -52,6 +59,9 @@ allow_local_binding = true
 
 [permissions.matterbridge_sandbox_online.network.domains]
 "*" = "allow"
+
+[permissions.matterbridge_sandbox_online.network.unix_sockets]
+"/var/run/docker.sock" = "allow"
 
 [permissions.matterbridge_sandbox_online.filesystem]
 glob_scan_max_depth = 4
